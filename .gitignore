@@ -54,3 +54,7 @@ docs/local-*.md
 Thumbs.db
 Desktop.ini
 desktop.ini
+
+# ---- 工具链验证的构建输出 ----
+build-selftest/**/build*/
+
