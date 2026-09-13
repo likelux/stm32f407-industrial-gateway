@@ -43,3 +43,41 @@
 - 文件策略：`workspace-write`，仅可写 `C:\Users\13217\新建文件夹` 及系统临时区
 - 审批策略：`ask`
 - 越界写入会被拒，需单独申请授权
+
+## 踩坑记录 1：PowerShell 脚本必须 CRLF + UTF-8 BOM
+
+**实测现象**：`scripts\w0-check-toolchain.ps1` 初版是「LF 行尾 + 无 BOM 的 UTF-8」，
+用 `[Parser]::ParseFile` 校验时报 4 个语法错误：
+
+```
+L23 C45: The output stream for this command is already redirected.
+L123 C88: The string is missing the terminator: '.
+L116 C8: Missing closing '}' in statement block or type definition.
+L83 C12: Missing closing '}' in statement block or type definition.
+```
+
+**误导性**：这些错误指向的行本身完全正确（`if (Test-Path $bf) {` 之类），
+纯粹是级联假错误。照着报错行去改代码会浪费大量时间。
+
+**根因**：Windows PowerShell 5.1（本机 5.1.26100.9444）解析 **BOM 缺失 + LF 行尾** 的
+UTF-8 脚本时会错判字符串边界。
+
+**验证**：同一文件内容转成 CRLF + UTF-8 BOM 后，`ParseFile` 零错误。
+
+**规则**（本项目强制）：
+1. 所有 `.ps1` / `.cmd` / `.bat` 必须 **CRLF + UTF-8 BOM**
+2. 已用 `.gitattributes` 固定：`*.ps1 text eol=crlf`
+3. 改脚本后**必须跑一次语法校验**，别靠肉眼看：
+
+```powershell
+$f = "路径\脚本.ps1"
+$e = $null
+$null = [System.Management.Automation.Language.Parser]::ParseFile($f, [ref]$null, [ref]$e)
+if ($e.Count) { $e | ForEach-Object { "L$($_.Extent.StartLineNumber): $($_.Message)" } } else { "OK" }
+```
+
+## 踩坑记录 2：Python Store 占位符
+
+`C:\Users\13217\AppData\Local\Microsoft\WindowsApps\python.exe` 为 **0 字节占位符**。
+直接敲 `python --version` 不报错、静默打开应用商店，极易误判为"环境没问题"。
+自检脚本已专门检测这一项。

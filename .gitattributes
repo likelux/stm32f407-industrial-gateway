@@ -1,0 +1,31 @@
+# 统一换行符，避免跨平台/跨工具出现解析问题
+* text=auto eol=crlf
+
+# Windows PowerShell 5.1 无法正确解析「LF 行尾 + 无 BOM 的 UTF-8」脚本，
+# 会报 “The string is missing the terminator” 之类的假错误。
+# 因此 .ps1 一律保持 CRLF，并且不要在这里加 text=auto 之外的额外转换。
+*.ps1 text eol=crlf
+*.psm1 text eol=crlf
+*.cmd text eol=crlf
+*.bat text eol=crlf
+
+# 源码保持 LF
+*.c   text eol=lf
+*.h   text eol=lf
+*.cpp text eol=lf
+*.hpp text eol=lf
+*.py  text eol=lf
+*.md  text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.json text eol=lf
+
+# 二进制文件不做行尾转换
+*.bin binary
+*.hex binary
+*.elf binary
+*.axf binary
+*.png binary
+*.jpg binary
+*.pdf binary
+*.zip binary

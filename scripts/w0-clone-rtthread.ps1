@@ -1,4 +1,4 @@
-# W0 步骤 2：克隆 RT-Thread 并定位探索者 BSP
+﻿# W0 步骤 2：克隆 RT-Thread 并定位探索者 BSP
 # 用法：在**你自己的 PowerShell 窗口**里执行（不要在 agent 会话里跑，agent 侧 HTTPS 不可用）
 #       powershell -ExecutionPolicy Bypass -File .\scripts\w0-clone-rtthread.ps1
 
