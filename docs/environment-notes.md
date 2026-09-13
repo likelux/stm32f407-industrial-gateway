@@ -1,0 +1,45 @@
+# 环境约束记录（W0 实测）
+
+> 记录日期：2026-09-13
+> 记录人：DSH agent（实测，非推测）
+
+## 核心约束：agent 侧无法使用 HTTPS
+
+| 测试 | 结果 | 说明 |
+|---|---|---|
+| DNS 解析 `github.com` | ✅ 20.205.243.166 | DNS 正常 |
+| 明文 HTTP `http://mirrors.tuna.tsinghua.edu.cn/` | ✅ 301 | 明文 HTTP 通 |
+| HTTPS（任意站点，含清华镜像） | ❌ `schannel: SEC_E_NO_CREDENTIALS (0x8009030e)` | **TLS 握手失败** |
+| HTTPS + `-k` 跳过证书校验 | ❌ 同样失败 | 不是证书问题，是凭据句柄拿不到 |
+| `git ls-remote` over HTTPS | ❌ 同样失败 | git 走 schannel，同样受影响 |
+| PowerShell `Invoke-WebRequest` | ❌ 同样失败 | |
+
+**根因**：agent 的 shell 运行在 DSH 沙箱里，进程无法访问 Windows 凭据/加密密钥存储来建立 TLS 客户端凭据。**这是环境限制，不是网络不通，也不是 `git proxy` 配置问题**（全局代理配置为空）。
+
+**影响**：
+- ❌ agent 不能 `git clone`、`pip install`、下载工具链
+- ✅ agent 可以在本地读代码、写代码、编译（若工具链已就绪）、跑本地测试、做静态分析
+
+**结论**：所有联网步骤必须由用户在**自己的终端**（PowerShell / CMD，非沙箱）执行。用户终端不受此限制。
+
+## 当前工具链现状（agent 实测）
+
+| 工具 | 路径 | 状态 |
+|---|---|---|
+| git | `D:\GIT\Git\cmd\git.exe` 2.55.0 | ✅ |
+| Keil MDK UV4 | `D:\keilv5\ARM\UV4\UV4.exe` | ✅ |
+| ARMCLANG | `D:\keilv5\ARM\ARM\ARMCLANG\bin\armclang.exe` | ✅ |
+| VS Code | `D:\VS code\Microsoft VS Code\bin\code.cmd` | ✅ |
+| STM32CubeMX | 已安装（`C:\Users\13217\.stm32cubemx`） | ✅ |
+| Python | `C:\Users\13217\AppData\Local\Microsoft\WindowsApps\python.exe` | ❌ **0 字节，Store 占位符** |
+| arm-none-eabi-gcc | — | ❌ 未安装 |
+| scons | — | ❌ 未安装 |
+
+> Python 占位符会产生误导：直接敲 `python --version` 会**静默打开应用商店**而不是报错。
+> 必须从 python.org 装真 Python，或关掉「应用执行别名」里的 python.exe / python3.exe。
+
+## 沙箱能力边界（本会话）
+
+- 文件策略：`workspace-write`，仅可写 `C:\Users\13217\新建文件夹` 及系统临时区
+- 审批策略：`ask`
+- 越界写入会被拒，需单独申请授权
