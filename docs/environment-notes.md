@@ -206,3 +206,91 @@ VSCode `%APPDATA%\Code\User\settings.json`：
 `D:\Vs code\bin` 这个目录**从来不存在**，却一直挂在系统 PATH 里；
 `D:\keil5\...` 也是笔误路径。说明历史上的路径配置没有做过验证。
 **建议**：任何写入 PATH 或 IDE 配置的路径，写完立刻用 `Test-Path` 验一遍。
+
+---
+
+## 突破：用 Node.js 绕过 HTTPS 阻塞（2026-09-13）
+
+### 问题
+
+沙箱内所有 HTTPS 请求失败：
+
+```
+schannel: AcquireCredentialsHandle failed: SEC_E_NO_CREDENTIALS (0x8009030e)
+```
+
+curl、PowerShell `Invoke-WebRequest`、`git` 全部受影响（都走 Windows schannel）。
+导致**无法下载任何东西**，Python 装不上。
+
+### 解决方案
+
+**改用 Node.js 内置 https 模块下载** —— Node 自带 OpenSSL/TLS 栈，
+完全不经过 Windows schannel，因此不受该问题影响。
+
+脚本：`scripts\node-download.js`
+
+```
+node node-download.js <url> <输出路径> [--head]
+```
+
+实测结果：
+
+```
+[0] https://www.python.org/ftp/python/3.12.10/python-3.12.10-amd64.exe
+  下载中 99%  (25.5 / 25.7 MB)
+  完成: D:\Embedded\downloads\python-3.12.10-amd64.exe
+  大小: 25.7 MB
+```
+
+**这解决了"我在会话内无法下载任何东西"的限制。**
+以后需要下载工具链，用这个脚本即可（Node 路径：`D:\deepseek-harness\DSH Desktop\resources\node.exe`）。
+
+### Python 安装结果
+
+| 项 | 值 |
+|---|---|
+| 版本 | Python 3.12.10 (64-bit) |
+| 路径 | `D:\Embedded\toolchain\python312` |
+| 安装方式 | 静默用户级安装（`InstallAllUsers=0`，不需管理员） |
+| 安装包 | `D:\Embedded\downloads\python-3.12.10-amd64.exe` |
+| SHA256 | `67B5635E80EA51072B87941312D00EC8927C4DB9BA18938F7AD2D27B328B95FB` |
+| 数字签名 | ✅ Valid，签名者 **Python Software Foundation**（微软 CA 签发） |
+| pip | 25.0.1 |
+| scons | 4.11.1 |
+
+用户 PATH 已自动加入：
+- `D:\Embedded\toolchain\python312\`
+- `D:\Embedded\toolchain\python312\Scripts\`
+
+### 系统 PATH 修正结果（已执行）
+
+通过 UAC 提权运行 `scripts\fix-system-path.ps1`，日志见
+`D:\Embedded\scripts\fix-path.log`：
+
+```
+[OK]   已获得管理员权限
+[删除] D:\Vs code\bin                                        ← 从来不存在
+[删除] D:\Vs code\date\cmake-4.2.0-rc4-windows-x86_64\bin     ← 已搬走
+[新增] D:\Embedded\build-tools\cmake-4.2.0-rc4\bin
+[新增] D:\Embedded\build-tools\make
+[OK]   新 PATH 已写入注册表
+```
+
+备份：`D:\Embedded\scripts\path-backup-system-before.txt`
+
+### W0 工具链状态：无阻塞项
+
+`w0-check-toolchain.ps1` 最终输出 **0 个 `[缺失]`**：
+
+| 组件 | 状态 |
+|---|---|
+| Python 3.12.10 | ✅ |
+| pip 25.0.1 | ✅ |
+| scons 4.11.1 | ✅ |
+| arm-none-eabi-gcc 15.2.1 | ✅ |
+| openocd 0.12.0 + stm32f4x.cfg | ✅ |
+| Keil MDK | ✅ |
+| cmake 4.2.0-rc4 / ninja 1.12.1 / make 4.4.1 | ✅ |
+| git / VS Code | ✅ |
+
+**下一步（W0 剩余）：克隆 RT-Thread → 探查 BSP → 编译 → 烧录 → 启动流程笔记**

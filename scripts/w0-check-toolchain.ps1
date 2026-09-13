@@ -16,63 +16,88 @@ function Section  ($m) { Write-Host "`n=== $m ===" -ForegroundColor Cyan }
 # ─────────────────────────────────────────────────────────────
 Section "1. Python（最容易踩坑的一项）"
 
+# 归集后的 Python（2026-09-13 安装）
+$knownPython = "D:\Embedded\toolchain\python312\python.exe"
+
+# 先解析出可靠的解释器路径，供后续所有检测复用
+$py = Get-Command python -ErrorAction SilentlyContinue
+$pyExe = if (Test-Path $knownPython) { $knownPython }
+         elseif ($py -and $py.Source -notlike "*WindowsApps*") { $py.Source }
+         else { "python" }
+
+if (Test-Path $knownPython) {
+    Say-OK "已安装归集版 Python：$knownPython"
+} else {
+    Say-Warn "未找到 $knownPython（若你用了别的安装路径，可忽略）"
+}
+
 $storeStub = "C:\Users\13217\AppData\Local\Microsoft\WindowsApps\python.exe"
 if (Test-Path $storeStub) {
     $len = (Get-Item $storeStub).Length
     if ($len -eq 0) {
         Say-Warn "存在 Store 占位符（0 字节）：$storeStub"
-        Say-Warn "敲 python 会静默打开应用商店而**不报错**。必须装真 Python，"
-        Say-Warn "或到「设置 > 应用 > 高级应用设置 > 应用执行别名」关闭 python.exe / python3.exe。"
+        Say-Warn "若 python 解析到该路径会静默打开应用商店而不报错。"
+        Say-Warn "处理：设置 > 应用 > 高级应用设置 > 应用执行别名，关闭 python.exe / python3.exe"
     } else {
         Say-OK "Store 路径下的 python.exe 非占位符（$len 字节）"
     }
 }
 
-$py = Get-Command python -ErrorAction SilentlyContinue
-if ($py) {
-    if ($py.Source -like "*WindowsApps*") {
-        Say-Warn "python 解析到 Store 路径：$($py.Source) —— 大概率仍是占位符"
-    }
-    $v = & python --version 2>&1 | Out-String
-    if ($v -match "Python 3\.(\d+)") {
-        $minor = [int]$Matches[1]
-        if ($minor -ge 8) { Say-OK "python --version -> $($v.Trim())" }
-        else { Say-Fail "Python 版本过旧（需要 3.8+，建议 3.12）：$($v.Trim())" }
-    } else {
-        Say-Fail "python --version 未输出正常版本：$($v.Trim())"
-    }
-} else {
-    Say-Fail "PATH 中没有 python"
+if ($py -and $py.Source -like "*WindowsApps*") {
+    Say-Warn "当前终端里 python 仍解析到 Store 路径：$($py.Source)"
+    Say-Warn "本进程沿用的是旧 PATH。新开终端后应解析到 D:\Embedded\toolchain\python312"
 }
 
-$pip = & python -m pip --version 2>&1 | Out-String
+# 用解析出的可靠解释器做版本校验（不依赖裸 python）
+$v = & $pyExe --version 2>&1 | Out-String
+if ($v -match "Python 3\.(\d+)") {
+    $minor = [int]$Matches[1]
+    if ($minor -ge 8) { Say-OK "Python 版本 -> $($v.Trim())  （解释器：$pyExe）" }
+    else { Say-Fail "Python 版本过旧（需要 3.8+，建议 3.12）：$($v.Trim())" }
+} else {
+    Say-Fail "无法确定 Python 版本：$($v.Trim())"
+}
+
+$pip = & $pyExe -m pip --version 2>&1 | Out-String
 if ($LASTEXITCODE -eq 0 -and $pip -match "pip") { Say-OK "pip -> $($pip.Trim())" }
-else { Say-Fail "python -m pip 不可用" }
+else { Say-Fail "python -m pip 不可用（用的解释器：$pyExe）" }
 
 # ─────────────────────────────────────────────────────────────
 Section "2. scons（RT-Thread 的构建工具）"
 
+$sconsExe = "D:\Embedded\toolchain\python312\Scripts\scons.exe"
 $scons = Get-Command scons -ErrorAction SilentlyContinue
+if (-not $scons -and (Test-Path $sconsExe)) { $scons = Get-Item $sconsExe }
+
 if ($scons) {
-    $sv = & scons --version 2>&1 | Out-String
-    Say-OK "scons -> $($scons.Source)"
-    ($sv -split "`n" | Where-Object { $_ -match "SCons|script:" } | Select-Object -First 2) | ForEach-Object { Write-Host "         $($_.Trim())" }
+    $sconsPath = if ($scons.Source) { $scons.Source } else { $scons.FullName }
+    $sv = & $sconsPath --version 2>&1 | Out-String
+    Say-OK "scons -> $sconsPath"
+    ($sv -split "`n" | Where-Object { $_ -match "SCons" } | Select-Object -First 1) | ForEach-Object { Write-Host "         $($_.Trim())" }
+    if (-not (Get-Command scons -ErrorAction SilentlyContinue)) {
+        Say-Warn "scons 不在 PATH 中，但存在于 $sconsExe —— 新终端里应该能用"
+    }
 } else {
-    Say-Fail "未安装 scons。安装：python -m pip install -i https://pypi.tuna.tsinghua.edu.cn/simple scons"
+    Say-Fail "未安装 scons。安装：$pyExe -m pip install -i https://pypi.tuna.tsinghua.edu.cn/simple scons"
 }
 
 # ─────────────────────────────────────────────────────────────
 Section "3. ARM 交叉编译工具链（二选一即可）"
 
+$gccKnown = "D:\Embedded\toolchain\arm-gcc\bin\arm-none-eabi-gcc.exe"
 $gcc = Get-Command arm-none-eabi-gcc -ErrorAction SilentlyContinue
+if (-not $gcc -and (Test-Path $gccKnown)) { $gcc = Get-Item $gccKnown }
+
 if ($gcc) {
-    $gv = & arm-none-eabi-gcc --version 2>&1 | Select-Object -First 1
-    Say-OK "arm-none-eabi-gcc -> $($gcc.Source)"
+    $gccPath = if ($gcc.Source) { $gcc.Source } else { $gcc.FullName }
+    $gv = & $gccPath --version 2>&1 | Select-Object -First 1
+    Say-OK "arm-none-eabi-gcc -> $gccPath"
     Write-Host "         $gv"
+    if (-not (Get-Command arm-none-eabi-gcc -ErrorAction SilentlyContinue)) {
+        Say-Warn "arm-none-eabi-gcc 不在 PATH 中 —— 新终端里先跑 call D:\Embedded\scripts\env.cmd"
+    }
 } else {
-    Say-Warn "未找到 arm-none-eabi-gcc（RT-Thread scons 默认用它）"
-    Write-Host "         下载：https://github.com/xpack-dev-tools/arm-none-eabi-gcc-xpack/releases" -ForegroundColor Gray
-    Write-Host "         或 ARM 官方：https://developer.arm.com/downloads/-/arm-gnu-toolchain-downloads" -ForegroundColor Gray
+    Say-Fail "未找到 arm-none-eabi-gcc（应位于 D:\Embedded\toolchain\arm-gcc\bin）"
 }
 
 $keilCandidates = @(
@@ -85,15 +110,26 @@ $keil = $keilCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
 if ($keil) { Say-OK "Keil MDK -> $keil（备用构建/烧录路径）" }
 else { Say-Warn "未找到 Keil MDK UV4.exe" }
 
+# 命令行烧录工具（openocd 已归集到 D:\Embedded）
 $pyocd  = Get-Command pyocd  -ErrorAction SilentlyContinue
 $openocd = Get-Command openocd -ErrorAction SilentlyContinue
 $stm32cp = Get-Command STM32_Programmer_CLI -ErrorAction SilentlyContinue
-if ($pyocd)   { Say-OK "pyocd -> $($pyocd.Source)" }
-if ($openocd) { Say-OK "openocd -> $($openocd.Source)" }
+
+$openocdKnown = "D:\Embedded\debugger\openocd\bin\openocd.exe"
+$openocdFound = $null
+if ($openocd) { $openocdFound = $openocd.Source }
+elseif (Test-Path $openocdKnown) { $openocdFound = $openocdKnown }
+
+if ($pyocd)  { Say-OK "pyocd -> $($pyocd.Source)" }
+if ($openocdFound) {
+    Say-OK "openocd -> $openocdFound"
+    $ocfg = "D:\Embedded\debugger\openocd\openocd\scripts\target\stm32f4x.cfg"
+    if (Test-Path $ocfg) { Say-OK "F407 目标脚本 -> $ocfg" } else { Say-Warn "缺少 stm32f4x.cfg" }
+    if (-not $openocd) { Say-Warn "openocd 不在当前 PATH —— 新终端里先跑 call D:\Embedded\scripts\env.cmd" }
+}
 if ($stm32cp) { Say-OK "STM32_Programmer_CLI -> $($stm32cp.Source)" }
-if (-not ($pyocd -or $openocd -or $stm32cp)) {
-    Say-Warn "没有独立的命令行烧录工具（pyocd / openocd / STM32_Programmer_CLI 都没有）"
-    Write-Host "         可以先只用 Keil 烧录，W1 再补命令行工具链" -ForegroundColor Gray
+if (-not ($pyocd -or $openocdFound -or $stm32cp)) {
+    Say-Fail "没有任何命令行烧录工具"
 }
 
 # ─────────────────────────────────────────────────────────────
