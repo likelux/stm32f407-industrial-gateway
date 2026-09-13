@@ -151,3 +151,58 @@ CMake 会生成分号分隔的列表并原样传给 gcc，报
 向量表栈顶/Reset_Handler）。
 
 **已实测通过（2026-09-13，迁移后）**：配置、构建、产物、ELF 校验全部 OK。
+
+---
+
+## 重复项清理记录（2026-09-13）
+
+用户确认后执行，**共释放 3444 MB**。删除后回归测试依然全绿。
+
+### 已删除
+
+| 目标 | 体积 | 判定依据 |
+|---|---|---|
+| `C:\Users\13217\.eide\tools\gcc_arm` | 1095 MB | EIDE 插件已卸载（VSCode 扩展目录中无 eide），孤儿工具链 |
+| `C:\Users\13217\.eide`（整个） | 148 MB | EIDE 残留，含自带 Python 3.6 与 site-packages |
+| `D:\mingw` | 739 MB | PATH、系统 PATH、扩展配置中**均无引用** |
+| `D:\codeback\CodeBlocks\MinGW` | 1462 MB | 见下方关键判断 |
+
+### 关键判断：CodeBlocks 用的是哪套 MinGW
+
+差点误删。查 `%APPDATA%\CodeBlocks\default.conf` 得到：
+
+```
+<DEFAULT_COMPILER>
+    <![CDATA[GNU GCC Compiler]]>
+<MASTER_PATH>
+    <![CDATA[D:\Vs code\date\mingw64]]>
+```
+
+**CodeBlocks 的编译器 master_path 指向 `D:\Vs code\date\mingw64`，
+而不是它自带的 `D:\codeback\CodeBlocks\MinGW`。** 所以自带那套删掉不影响 CodeBlocks。
+
+验证：`D:\Vs code\date\mingw64\bin\gcc.exe --version` → gcc 15.2.0（x86_64-posix-seh）
+
+### 刻意保留
+
+| 保留项 | 删除后的后果 |
+|---|---|
+| `D:\Vs code\date\mingw64` | 在系统 PATH 中；CodeBlocks 的编译器；当前唯一的主机 gcc/g++ |
+| `D:\codeback\CodeBlocks\`（IDE 本体） | CodeBlocks 程序文件 |
+| `D:\keilv5\` | Keil 注册表与所有 `.uvprojx` 引用绝对路径 |
+| `D:\$RECYCLE.BIN`（36.9 GB） | 内容是用户自己的数据（虚拟机、源码压缩包），非工具链重复 |
+
+### 顺带修复的失效配置
+
+VSCode `%APPDATA%\Code\User\settings.json`：
+
+| 配置项 | 原值 | 问题 | 新值 |
+|---|---|---|---|
+| `KeilAssistant.MDK.Uv4Path` | `D:\keil5\UV4\UV4.exe` | **该目录从未存在**，扩展无法调用 Keil | `D:\keilv5\ARM\UV4\UV4.exe` |
+| `EIDE.ARM.GCC.InstallDirectory` | `${userHome}/.eide/tools/gcc_arm` | 指向已删除的 EIDE 目录 | `D:\Embedded\toolchain\arm-gcc` |
+
+### 教训
+
+`D:\Vs code\bin` 这个目录**从来不存在**，却一直挂在系统 PATH 里；
+`D:\keil5\...` 也是笔误路径。说明历史上的路径配置没有做过验证。
+**建议**：任何写入 PATH 或 IDE 配置的路径，写完立刻用 `Test-Path` 验一遍。
