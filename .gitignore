@@ -1,0 +1,56 @@
+# ---- 构建产物 ----
+build/
+DebugConfig/
+ReleaseConfig/
+Objects/
+Listings/
+*.o
+*.d
+*.axf
+*.elf
+*.bin
+*.hex
+*.map
+
+# ---- Keil MDK ----
+*.uvguix.*
+*.uvoptx
+*.uvprojx.bak
+*.scvd
+JLinkLog.txt
+JLinkSettings.ini
+
+# ---- RT-Thread / scons ----
+rtthread.bin
+rtthread.elf
+rtthread.map
+.config.old
+*.pyc
+.gsconsign.dblite
+
+# ---- Ceedling / Unity ----
+project.yml.bak
+ceedling.log
+build/test/
+
+# ---- Python ----
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# ---- 编辑器 ----
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+.idea/
+*.swp
+
+# ---- 本地环境 / 隐私 ----
+# 板子唯一 ID、调试器序列号、本地路径等不要提交
+docs/local-*.md
+
+# ---- 系统 ----
+Thumbs.db
+Desktop.ini
+desktop.ini
