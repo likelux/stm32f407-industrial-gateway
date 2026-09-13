@@ -1,0 +1,1 @@
+﻿d:\TraeCN\bin;D:\Csk6\lisa\bin;C:\Users\13217\AppData\Local\Microsoft\WindowsApps;D:\VS code\Microsoft VS Code\bin;C:\Users\13217\AppData\Roaming\npm

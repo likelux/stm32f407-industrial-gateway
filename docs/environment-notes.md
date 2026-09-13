@@ -81,3 +81,73 @@ if ($e.Count) { $e | ForEach-Object { "L$($_.Extent.StartLineNumber): $($_.Messa
 `C:\Users\13217\AppData\Local\Microsoft\WindowsApps\python.exe` 为 **0 字节占位符**。
 直接敲 `python --version` 不报错、静默打开应用商店，极易误判为"环境没问题"。
 自检脚本已专门检测这一项。
+
+---
+
+## 重大更新（2026-09-13）：工具链已归集到 D:\Embedded
+
+**结论：W0 的工作量大幅减少——本机早已具备除 Python 外的完整嵌入式工具链。**
+
+### 工具链现状（迁移后）
+
+见 `D:\Embedded\README.md`（该目录现在是唯一的工具链扫描入口）。
+
+| 工具 | 路径 | 版本 | 来源 |
+|---|---|---|---|
+| ARM GCC | `D:\Embedded\toolchain\arm-gcc` | xPack 15.2.1 | 原 `D:\stm32\tools\arm-gcc` |
+| OpenOCD | `D:\Embedded\debugger\openocd` | 0.12.0+dev | 原 `D:\stm32\tools\openocd` |
+| Ninja | `D:\Embedded\build-tools\ninja` | 1.12.1 | 原 `D:\stm32\tools\ninja` |
+| CMake | `D:\Embedded\build-tools\cmake-4.2.0-rc4` | 4.2.0-rc4 | 原 `D:\Vs code\date\...` |
+| CMake（备用） | `D:\Embedded\build-tools\cmake-3.31.5` | 3.31.5 正式版 | 复制自 CodeBlocks MinGW |
+| GNU Make | `D:\Embedded\build-tools\make` | 4.4.1 | 复制自 mingw64 |
+| CubeMX | `D:\Embedded\ide\stm32cubemx` | — | 原 `D:\stm32cubemx` |
+| Keil MDK | `D:\keilv5\ARM\UV4\UV4.exe` | — | **保留原位**（注册表与工程引用） |
+| Python | — | — | ❌ **仍缺失，是唯一阻塞项** |
+
+环境脚本：`call D:\Embedded\scripts\env.cmd`
+
+### 关键收益：中文路径问题已解决
+
+迁移后构建目录固定在 `D:\Embedded\build`（纯 ASCII），
+因此**源码可以继续留在中文路径的工作区**，CMake 不再崩溃。
+
+### 踩坑记录 3：CMake 对非 ASCII 构建目录的处理
+
+实测对照（CMake 4.2.0-rc4）：
+
+| 变量 | 结果 |
+|---|---|
+| 源码目录含中文 | ✅ 正常 |
+| 工具链文件含中文 | ✅ 正常 |
+| **构建目录（`-B`）含中文** | ❌ **崩溃，退出码 -1073740791 (0xC0000409)，零输出** |
+| 构建目录纯 ASCII | ✅ 全部通过 |
+
+崩溃发生在编译器探测阶段，无任何错误信息，极难排查。
+
+**规避规则（已固化为脚本强制检查）**：
+1. `-B` 构建目录必须是纯 ASCII 路径 → 统一用 `D:\Embedded\build\<工程名>`（可用 `GATEWAY_BUILD_ROOT` 覆盖）
+2. `objcopy` / `objdump` **不能接收中文绝对路径**参数
+   （按 936 代码页转换 → 路径乱码 → `No such file or directory`）
+   → CMake 里必须用**相对路径** + `WORKING_DIRECTORY`
+
+### 踩坑记录 4：CMake 裸机工具链配置的两个必备变量
+
+缺任一项都会失败，且报错信息具有误导性：
+
+| 变量 | 缺失时的现象 |
+|---|---|
+| `CMAKE_SYSTEM_NAME=Generic` | CMake 把 ARM 编译器当 Windows 编译器，尝试链接 `-lkernel32`，报 `unrecognized option '--major-image-version'` |
+| `CMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY` | 探测用的测试程序缺 `_exit`/`_close`/`_read` 等 syscall 桩，链接失败 |
+
+另有一个易错点：`set(TARGET_CPU_FLAGS -mcpu=... -mthumb ...)` 写成多参数时，
+CMake 会生成分号分隔的列表并原样传给 gcc，报
+`unrecognized -mcpu target: cortex-m4;-mthumb;...`。
+**必须写成单行字符串。**
+
+### 端到端验证脚本
+
+`scripts\verify-toolchain.ps1` —— 一条命令验证 arm-gcc + cmake + ninja
+能完成 STM32F407 完整构建，并校验 ELF 合法性（Machine=ARM、Flash 段 0x08000000、
+向量表栈顶/Reset_Handler）。
+
+**已实测通过（2026-09-13，迁移后）**：配置、构建、产物、ELF 校验全部 OK。
