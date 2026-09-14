@@ -1,8 +1,8 @@
 ﻿# W0 步骤 1：工具链自检
-# 用法：在**你自己的 PowerShell 窗口**里执行
-#       powershell -ExecutionPolicy Bypass -File "C:\Users\13217\新建文件夹\项目\gateway\scripts\w0-check-toolchain.ps1"
+# 用法：powershell -ExecutionPolicy Bypass -File "D:\Gateway\gateway\scripts\w0-check-toolchain.ps1"
 #
 # 作用：一次性查清所有依赖是否就绪，并识别 Microsoft Store 的 Python 占位符陷阱。
+# 注意：项目已于 2026-09-14 由 C:\Users\13217\新建文件夹\项目\gateway 迁至 D:\Gateway\gateway
 
 $ErrorActionPreference = 'Continue'
 $fail = 0

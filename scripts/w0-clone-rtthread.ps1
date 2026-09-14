@@ -1,10 +1,13 @@
 ﻿# W0 步骤 2：克隆 RT-Thread 并定位探索者 BSP
-# 用法：在**你自己的 PowerShell 窗口**里执行（不要在 agent 会话里跑，agent 侧 HTTPS 不可用）
-#       powershell -ExecutionPolicy Bypass -File .\scripts\w0-clone-rtthread.ps1
+# 用法：powershell -ExecutionPolicy Bypass -File .\scripts\w0-clone-rtthread.ps1
+#
+# 注意：本脚本用相对路径推导项目根目录，移动项目后无需修改。
+#       （项目已于 2026-09-14 迁至 D:\Gateway\gateway）
 
 $ErrorActionPreference = 'Stop'
 
-$ProjectRoot = "C:\Users\13217\新建文件夹\项目\gateway"
+# scripts\ 的上一级就是项目根目录
+$ProjectRoot = Split-Path -Parent $PSScriptRoot
 $ExtDir      = Join-Path $ProjectRoot "external"
 $RtDir       = Join-Path $ExtDir "rt-thread"
 

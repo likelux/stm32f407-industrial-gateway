@@ -1,6 +1,5 @@
 ﻿# W1 步骤 0：BSP 结构探查
-# 用法：在**你自己的 PowerShell 窗口**里执行
-#       powershell -ExecutionPolicy Bypass -File "C:\Users\13217\新建文件夹\项目\gateway\scripts\w1-inspect-bsp.ps1"
+# 用法：powershell -ExecutionPolicy Bypass -File "D:\Gateway\gateway\scripts\w1-inspect-bsp.ps1"
 #
 # 作用：RT-Thread 克隆完成后，一条命令查清 W1 需要的全部事实：
 #       启动汇编在哪、entry/rtthread_startup 在哪、工具链前缀是什么、
