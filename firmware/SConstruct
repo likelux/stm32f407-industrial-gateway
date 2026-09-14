@@ -1,0 +1,109 @@
+import os
+import sys
+import rtconfig
+
+# ---------------------------------------------------------------------------
+# RTT_ROOT：RT-Thread 内核与组件所在目录
+#
+# 【为什么改了这里】
+#   原 BSP 位于 <repo>/bsp/stm32/stm32f407-atk-explorer，可用 getcwd()+'/../../..'
+#   推出 RTT_ROOT。2026-09-14 按方案 2 把 BSP 内容上移到 <repo>/firmware/ 后，
+#   相对层级不再固定，故改为「自动探测 + 环境变量覆盖」。
+#
+# 【注意】SCons 执行本文件时**不定义 __file__**，因此不能用它推导路径，
+#         只能用 os.getcwd()（scons 在 BSP 目录下执行）或环境变量。
+#
+# 解析优先级：
+#   1) 环境变量 RTT_ROOT
+#   2) -DRTT_ROOT=... 之类的命令行传入（ARGUMENTS）
+#   3) 相对当前工作目录自动探测
+# ---------------------------------------------------------------------------
+_here = os.getcwd()
+
+if os.getenv('RTT_ROOT'):
+    RTT_ROOT = os.getenv('RTT_ROOT')
+elif ARGUMENTS.get('RTT_ROOT'):
+    RTT_ROOT = ARGUMENTS.get('RTT_ROOT')
+else:
+    RTT_ROOT = None
+    for _cand in (
+        os.path.join(_here, '..', 'external', 'rt-thread'),
+        os.path.join(_here, '..', '..', 'external', 'rt-thread'),
+        os.path.join(_here, '..', '..', '..'),
+    ):
+        _cand = os.path.normpath(_cand)
+        if os.path.isfile(os.path.join(_cand, 'tools', 'building.py')):
+            RTT_ROOT = _cand
+            break
+    if RTT_ROOT is None:
+        RTT_ROOT = os.path.normpath(_here + '/../../..')
+
+print('[SConstruct] cwd      = ' + _here)
+print('[SConstruct] RTT_ROOT = ' + RTT_ROOT)
+
+sys.path = sys.path + [os.path.join(RTT_ROOT, 'tools')]
+try:
+    from building import *
+except:
+    print('Cannot found RT-Thread root directory, please check RTT_ROOT')
+    print(RTT_ROOT)
+    exit(-1)
+
+def bsp_pkg_check():
+    import subprocess
+
+    check_paths = [
+        os.path.join("packages", "CMSIS-Core-latest"),
+        os.path.join("packages", "stm32f4_cmsis_driver-latest"),
+        os.path.join("packages", "stm32f4_hal_driver-latest")
+    ]
+
+    need_update = not all(os.path.exists(p) for p in check_paths)
+
+    if need_update:
+        print("\n===============================================================================")
+        print("Dependency packages missing, please running 'pkgs --update'...")
+        print("If no packages are fetched, run 'pkgs --upgrade' first, then 'pkgs --update'...")
+        print("===============================================================================")
+        exit(1)
+
+RegisterPreBuildingAction(bsp_pkg_check)
+
+TARGET = 'rt-thread.' + rtconfig.TARGET_EXT
+
+DefaultEnvironment(tools=[])
+env = Environment(tools = ['mingw'],
+    AS = rtconfig.AS, ASFLAGS = rtconfig.AFLAGS,
+    CC = rtconfig.CC, CFLAGS = rtconfig.CFLAGS,
+    AR = rtconfig.AR, ARFLAGS = '-rc',
+    CXX = rtconfig.CXX, CXXFLAGS = rtconfig.CXXFLAGS,
+    LINK = rtconfig.LINK, LINKFLAGS = rtconfig.LFLAGS)
+env.PrependENVPath('PATH', rtconfig.EXEC_PATH)
+
+if rtconfig.PLATFORM in ['iccarm']:
+    env.Replace(CCCOM = ['$CC $CFLAGS $CPPFLAGS $_CPPDEFFLAGS $_CPPINCFLAGS -o $TARGET $SOURCES'])
+    env.Replace(ARFLAGS = [''])
+    env.Replace(LINKCOM = env["LINKCOM"] + ' --map rt-thread.map')
+
+Export('env')
+Export('RTT_ROOT')
+Export('rtconfig')
+
+SDK_ROOT = os.path.abspath('./')
+
+if os.path.exists(SDK_ROOT + '/libraries'):
+    libraries_path_prefix = SDK_ROOT + '/libraries'
+else:
+    libraries_path_prefix = os.path.dirname(SDK_ROOT) + '/libraries'
+
+# prepare building environment
+objs = PrepareBuilding(env, RTT_ROOT, has_libcpu=False)
+
+rtconfig.BSP_LIBRARY_TYPE = None
+
+# include drivers
+objs.extend(SConscript(os.path.join(libraries_path_prefix, 'HAL_Drivers', 'SConscript'),variant_dir='build/libraries/HAL_Drivers', duplicate=0))
+
+
+# make a building
+DoBuilding(TARGET, objs)

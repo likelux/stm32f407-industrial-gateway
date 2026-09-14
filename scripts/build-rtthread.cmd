@@ -16,10 +16,12 @@ setlocal
 set ARM_GCC_DIR=D:\Embedded\toolchain\arm-gcc-10.3\bin
 set PYTHON_DIR=D:\Embedded\toolchain\python312
 
-:: BSP 路径：用 %~dp0 推导（%~dp0 = 本脚本所在目录，带尾部反斜杠）
-:: 这样移动项目后无需修改本脚本
+:: 工程路径：用 %~dp0 推导（%~dp0 = 本脚本所在目录）
+:: 2026-09-14 方案 2 重构：固件工程已由
+::   external\rt-thread\bsp\stm32\stm32f407-atk-explorer
+:: 上移到 project\firmware\，便于代码纳入 git 管理
 for %%I in ("%~dp0..") do set PROJECT_ROOT=%%~fI
-set BSP_DIR=%PROJECT_ROOT%\external\rt-thread\bsp\stm32\stm32f407-atk-explorer
+set BSP_DIR=%PROJECT_ROOT%\firmware
 
 :: ---- 环境变量 ----------------------------------------------
 :: 注意：RTT_EXEC_PATH 单独设置**不足以**生效！

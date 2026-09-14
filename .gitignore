@@ -64,3 +64,46 @@ build-selftest/**/build*/
 # 注意：external/ 目录本身和里面的文件都不会被删除，只是不被 git 跟踪。
 external/
 
+# ===========================================================================
+#  firmware/  —— 固件工程（2026-09-14 方案 2 重构，由 RT-Thread BSP 上移而来）
+#
+#  跟踪范围（这些是"我的项目"，必须进 git）：
+#    applications/   我的应用代码          ← 主要工作区
+#    board/          板级配置、链接脚本、移植层
+#    libraries/      HAL 驱动层（RT-Thread 提供，随项目走便于锁定版本）
+#    rtconfig.h/.py  编译配置
+#    SConstruct/SConscript/Kconfig  构建脚本
+#
+#  不跟踪（这些是生成物或可重新获取的依赖）：
+# ===========================================================================
+firmware/build/
+firmware/packages/
+firmware/DebugConfig/
+firmware/__pycache__/
+firmware/.sconsign.dblite
+
+# RT-Thread 包管理器生成，路径含 -latest，随版本变化
+firmware/*.map
+firmware/*.elf
+firmware/*.bin
+firmware/*.hex
+firmware/*.axf
+
+# Keil 用户界面记录（含个人窗口布局，机器相关）
+firmware/*.uvguix.*
+firmware/*.uvoptx.bak
+firmware/JLinkLog.txt
+firmware/JLinkSettings.ini
+
+# IDE 元数据
+firmware/.settings/
+firmware/.cproject
+firmware/.project
+
+# RT-Thread 上游仓库自带，与本项目无关
+firmware/.ci/
+firmware/figures/
+firmware/README.md
+firmware/template.*
+
+
