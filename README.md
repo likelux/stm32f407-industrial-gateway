@@ -1,6 +1,6 @@
 # Industrial Gateway · 探索者 STM32F407 工业采集网关
 
-RT-Thread + CANopenNode 工业数据采集网关。完整学习路径见 `../../学习日志/学习计划.md`。
+RT-Thread + CANopenNode 工业数据采集网关。完整学习路径见 `../学习日志/学习计划.md`。
 
 ## 项目目标
 
