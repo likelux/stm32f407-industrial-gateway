@@ -20,7 +20,9 @@ if  CROSS_TOOL == 'gcc':
     EXEC_PATH   = r'C:\Users\XXYYZZ'
 elif CROSS_TOOL == 'keil':
     PLATFORM    = 'armcc'
-    EXEC_PATH   = r'C:/Keil_v5'
+    # 2026-09-14 修正：原值为 C:/Keil_v5（不存在），
+    # 本机 Keil MDK 实际安装在 D:/keilv5（含 ARMCC 5.06u6 与 ARMCLANG V6.7）
+    EXEC_PATH   = r'D:/keilv5'
 elif CROSS_TOOL == 'iar':
     PLATFORM    = 'iccarm'
     EXEC_PATH   = r'C:/Program Files (x86)/IAR Systems/Embedded Workbench 8.3'
@@ -35,9 +37,40 @@ elif CROSS_TOOL == 'iar':
 #   报错 "the toolchain path (C:\Users\XXYYZZ) is not exist"。
 #   因此必须把真实路径写在文件里。环境变量仍保留为可覆盖项，方便换机器。
 #
-# 工具链位置：D:\Embedded\toolchain\arm-gcc  （xPack GNU Arm Embedded GCC 15.2.1）
+# 【为什么用 10.3 而不是更新的版本】
+#   工具链位置：D:\Embedded\toolchain\arm-gcc-10.3
+#               GNU Arm Embedded Toolchain 10.3-2021.10 (GCC 10.3.1, newlib 4.1.0)
+#
+#   曾用 D:\Embedded\toolchain\arm-gcc（xPack GCC 15.2.1, newlib 4.5.0）编译失败：
+#     error: 'O_DIRECTORY' undeclared          (devfs.c / dfs_file.c)
+#     error: unknown type name 'clock_t'       (sys/time.h)
+#     error: unknown type name 'suseconds_t'
+#   根因是 newlib 4.5.0 与 RT-Thread v5.2.2 的 POSIX 兼容层存在版本代差，
+#   不是配置错误。10.3-2021.10 是 RT-Thread 官方测试过的配套版本。
+#   两套工具链并存，互不影响：
+#     arm-gcc        GCC 15.2.1 / newlib 4.5.0   （其它项目可用）
+#     arm-gcc-10.3   GCC 10.3.1 / newlib 4.1.0   ← 本项目使用
 # ---------------------------------------------------------------------------
-_DEFAULT_EXEC_PATH = r'D:\Embedded\toolchain\arm-gcc'
+# ⚠️ 必须是 bin 目录，不能是工具链根目录！
+#
+# 【为什么】RT-Thread 用 tools/gcc.py 的 GetGccDefaultSearchDirs() 探测工具链：
+#     gcc_cmd = os.path.join(rtconfig.EXEC_PATH, rtconfig.CC)   # CC='arm-none-eabi-gcc'
+#     if not os.access(gcc_cmd, os.X_OK): return []             # 拼不出就返回空
+#   若 EXEC_PATH 指向工具链根目录，拼出的是
+#     <root>\arm-none-eabi-gcc        （不存在，实际在 <root>\bin\ 下）
+#   → 探测返回空 → GetHeader 找不到 _newlib_version.h
+#   → GetNewLibVersion() 返回 None → **newlib 后端不启用**
+#   → CPPPATH 里没有 components/libc/compilers/newlib/（提供 O_DIRECTORY 等）
+#   → <fcntl.h> / <time.h> 解析到裸工具链的头，于是报：
+#       error: 'O_DIRECTORY' undeclared
+#       error: unknown type name 'clock_t'
+#       error: unknown type name 'suseconds_t'
+#   （2026-09-14 本机实测：改指向 bin 后上述错误全部消失）
+#
+#   armcc / armclang 分支在 rtconfig.py 里自己补了 bin 目录
+#   （EXEC_PATH += '/ARM/ARMCC/bin/'），GCC 分支没有，所以必须在这里写全。
+# ---------------------------------------------------------------------------
+_DEFAULT_EXEC_PATH = r'D:\Embedded\toolchain\arm-gcc-10.3\bin'
 
 if os.getenv('RTT_EXEC_PATH'):
     EXEC_PATH = os.getenv('RTT_EXEC_PATH')
