@@ -58,3 +58,9 @@ desktop.ini
 # ---- 工具链验证的构建输出 ----
 build-selftest/**/build*/
 
+# ---- 第三方源码（RT-Thread 等）----
+# 这些是外部依赖，不属于本项目代码；RT-Thread 单仓库约 3 万个文件、数百 MB。
+# 排除后 git status 才干净，也避免误把上游源码提交进本项目。
+# 注意：external/ 目录本身和里面的文件都不会被删除，只是不被 git 跟踪。
+external/
+
