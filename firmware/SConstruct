@@ -105,5 +105,16 @@ rtconfig.BSP_LIBRARY_TYPE = None
 objs.extend(SConscript(os.path.join(libraries_path_prefix, 'HAL_Drivers', 'SConscript'),variant_dir='build/libraries/HAL_Drivers', duplicate=0))
 
 
+# 生成 compile_commands.json（给 VSCode / clangd 的代码智能提示用）
+# 2026-09-16 新增：不生成这个文件，VSCode 的 C/C++ 扩展找不到本工程的
+#   39 条 include 路径和编译宏，导致 rtthread.h / rtdevice.h 等全部报错、
+#   函数无法补全。生成后 VSCode 自动读取，加外设重新编译即可自动更新。
+# 输出位置：<firmware>/build/compile_commands.json（build/ 已在 .gitignore 中）
+if os.environ.get('RTT_GEN_COMPILEDB'):
+    env.Tool('compilation_db')
+    env['COMPILATIONDB_USE_ABSPATH'] = True
+    env.CompilationDatabase(os.path.join('build', 'compile_commands.json'))
+
+
 # make a building
 DoBuilding(TARGET, objs)

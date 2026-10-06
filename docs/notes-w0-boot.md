@@ -196,34 +196,177 @@ rt_used const struct rt_init_desc __rt_init_desc_##fn rt_section(".rti_fn." leve
 > **宏只是"把函数指针放进链接段"，没有调用任何函数。**
 > 真正的调用发生在启动时遍历这个段的时候。
 
-## 4.2 三个待答问题
+## 4.2 三个问题的答案（map 实测 + 源码实证）
 
-| 问题 | 提示 | `【你要填】` |
+### 问题 1：段里放的是函数指针还是别的？
+
+**是函数指针**，类型 `init_fn_t`（即 `int (*)(void)`）。
+
+`rtdef.h:171`（GCC 非调试分支）：
+
+```c
+rt_used const init_fn_t __rt_init_##fn rt_section(".rti_fn." level) = fn
+```
+
+**为什么能挨个调用**：段里每一项都是**同样大小的函数指针**，所以可以当数组用指针算术遍历：
+
+```c
+(*fn_ptr)();      // 取出函数指针并调用
+```
+
+**两个宏分支的区别**（`rtdef.h:141-144` 对比 `167-171`）：
+
+| 分支 | 段里放的 | 何时用 |
 |---|---|---|
-| 段里放的是函数指针还是别的？为什么能挨个调用？ | 看 `rt_section(".rti_fn." level) = fn`，`fn` 本身就是 `init_fn_t` 类型 | |
-| 段里额外还放了什么？ | 对比 `rt_init_desc` 结构（`rtdef.h:141-144`）与纯指针版本（`:167-171`）的差异 | |
-| 起止边界靠什么符号确定？遍历循环长什么样？ | 读 `components.c` 的 `rt_components_init()` 与 `rt_components_board_init()` | |
+| `RT_DEBUGING_AUTO_INIT` 定义时 | `struct rt_init_desc { level, fn_name, fn }` | 调试用，可打印函数名 |
+| **默认（本项目）** | **纯函数指针** | 省空间 |
+
+**两条遍历循环各自配套**：调试分支遍历 `desc->fn()`，默认分支遍历 `(*fn_ptr)()`。
+
+### 问题 2：起止边界靠什么符号确定？
+
+**靠四个"哨兵函数"，它们也是被注册进同一个段的普通函数**（`components.c:57-79`）：
+
+```c
+static int rti_start(void)       { return 0; }   INIT_EXPORT(rti_start,       "0");
+static int rti_board_start(void) { return 0; }   INIT_EXPORT(rti_board_start, "0.end");
+static int rti_board_end(void)   { return 0; }   INIT_EXPORT(rti_board_end,   "1.end");
+static int rti_end(void)         { return 0; }   INIT_EXPORT(rti_end,         "6.end");
+```
+
+**原理**：段名以字符串拼接方式排序（链接器按字母序排 `.rti_fn.*`），
+把哨兵放在 `0`、`0.end`、`1.end`、`6.end` 这些位置，就把整个段**切成了两段范围**：
+
+| 遍历函数 | 起 | 止 | 内容 |
+|---|---|---|---|
+| `rt_components_board_init()` | `__rt_init_rti_board_start` | `__rt_init_rti_board_end` | 板级初始化（level 1） |
+| `rt_components_init()` | `__rt_init_rti_board_end` | `__rt_init_rti_end` | 其余所有（level 2~6） |
+
+### 问题 3：遍历循环长什么样？
+
+**`components.c:100`（板级）**：
+
+```c
+volatile const init_fn_t *fn_ptr;
+for (fn_ptr = &__rt_init_rti_board_start; fn_ptr < &__rt_init_rti_board_end; fn_ptr++)
+{
+    (*fn_ptr)();          /* ← 取指针，调用 */
+}
+```
+
+**`components.c:126`（组件）**：
+
+```c
+volatile const init_fn_t *fn_ptr;
+for (fn_ptr = &__rt_init_rti_board_end; fn_ptr < &__rt_init_rti_end; fn_ptr ++)
+{
+    (*fn_ptr)();
+}
+```
+
+**注意 `volatile`**：防止编译器把"读一个从不被写入的指针"优化掉。
+
+---
+
+## 4.2.1 本项目实际的自动初始化表（map 实测，仅 10 项）
+
+```
+地址        大小  符号                                  所在 .o 文件
+0x08026214  0x4   __rt_init_start                       components.o
+0x08026214  0x4   __rt_init_rti_start                   components.o    段起点
+0x08026218  0x4   __rt_init_rti_board_start             components.o    板级段起点
+0x0802621c  0x4   __rt_init_rt_hw_i2c_init              drv_soft_i2c.o  ← ① 唯一的板级初始化
+0x08026220  0x4   __rt_init_rti_board_end               components.o    板级段终点
+0x08026224  0x4   __rt_init_lwip_system_init            sys_arch.o      ← ② 网络
+0x08026228  0x4   __rt_init_dfs_init                    dfs.o           ← ③ 文件系统
+0x0802622c  0x4   __rt_init_rt_work_sys_workqueue_init  workqueue.o     ← ④ 工作队列
+0x08026230  0x4   __rt_init_sal_init                    sal_socket.o    ← ⑤ socket 抽象层
+0x08026234  0x4   __rt_init_finsh_system_init           shell.o         ← ⑥ ★ msh 就是它启动的
+0x08026238  0x4   __rt_init_rti_end                     components.o    段终点
+0x0802623c        __rt_init_end = .
+```
+
+**整个自动初始化表只有 40 字节（10 个指针）。**
+
+### 从这张表能读出的三件事
+
+**① `.rti_fn.N` 的段范围**（GCC map）
+
+```
+.rti_fn.0        只有 rti_start / rti_board_start      （哨兵）
+.rti_fn.1        只有 rt_hw_i2c_init                   ← 板级初始化
+.rti_fn.2        lwip_system_init / dfs_init / workqueue（3 个）
+.rti_fn.4        sal_init
+.rti_fn.6        finsh_system_init
+```
+
+**② 哪些级别是空的**
+
+| 级别 | 有内容吗 | 说明 |
+|---|---|---|
+| 0 / 0.end / 1.end / 6.end | 只有哨兵 | |
+| **1** | ✅ `rt_hw_i2c_init` | 板级初始化 |
+| **2** | ✅ 3 个 | `INIT_PREV_EXPORT` |
+| 3 | ❌ 空 | `INIT_DEVICE_EXPORT` 没被任何已启用驱动使用 |
+| **4** | ✅ `sal_init` | |
+| 5 | ❌ 空 | |
+| **6** | ✅ `finsh_system_init` | ★ 这是 msh shell 的来源 |
+
+**③ ★ 一个反直觉的发现**
+
+**大多数设备并没有走"自动初始化"这条路。**
+
+- `uart1`（控制台）、`pin`（GPIO）**不在表里** —— 它们在 `rt_hw_board_init()` 里被**直接调用**初始化
+- 只有 I2C 走了 `INIT_BOARD_EXPORT`，lwIP/DFS/工作队列/SAL/FinSH 走了组件级
+
+**所以"加了组件就自动跑"是真的，但"所有驱动都自动跑"是错的。** 板级外设多数是显式初始化的。
+
+**④ 这段代码与项目的关系**
+
+**以后要启用 CAN、以太网、SPI、LCD，它们的驱动初始化函数就会出现在这张表里**
+（或像 uart/pin 一样在 `rt_hw_board_init()` 里直接调用）。
+
+**看这张表就能验证"外设到底有没有被初始化"** —— 比读代码快。
 
 ## 4.3 各级别触发时机
 
-| 级别 | 宏 | 触发时机 | 源码位置 |
-|---|---|---|---|
-| **1** | `INIT_BOARD_EXPORT` | **调度器启动前**，在 `rt_hw_board_init()` 内被 `rt_components_board_init()` 遍历 | `drv_common.c:219` |
-| 2 | `INIT_PREV_EXPORT` | `rt_components_init()` 内 | `components.c:188` |
-| 3 | `INIT_DEVICE_EXPORT` | 同上（设备驱动注册） | 同上 |
-| 4 | `INIT_COMPONENT_EXPORT` | 同上（FS/网络等组件） | 同上 |
-| 5 | `INIT_ENV_EXPORT` | 同上 | 同上 |
-| 6 | `INIT_APP_EXPORT` | 同上 —— **FinSH/msh 在这里起来** | 同上 |
+**完整级别体系（`components.c:34-55` 的源码注释 + `rtdef.h:179-198` 的宏定义）**：
+
+| 级别 | 宏 | 哨兵标记 | 触发时机 | 本项目实际内容 |
+|---|---|---|---|---|
+| **0** | —— | `rti_start` (`"0"`) | —— | 仅哨兵 |
+| —— | —— | `rti_board_start` (`"0.end"`) | —— | **板级段起点** |
+| **1** | `INIT_BOARD_EXPORT` | —— | **调度器启动前**，在 `rt_hw_board_init()` 内被 `rt_components_board_init()` 遍历（`drv_common.c:219`） | `rt_hw_i2c_init` |
+| —— | —— | `rti_board_end` (`"1.end"`) | —— | **板级段终点 / 组件段起点** |
+| **2** | `INIT_PREV_EXPORT` | —— | `rt_components_init()` 内（`components.c:188`） | `lwip_system_init`<br>`dfs_init`<br>`rt_work_sys_workqueue_init` |
+| **3** | `INIT_DEVICE_EXPORT` | —— | 同上 | **空** |
+| **4** | `INIT_COMPONENT_EXPORT` | —— | 同上 | `sal_init` |
+| **5** | `INIT_ENV_EXPORT` | —— | 同上 | **空** |
+| **6** | `INIT_APP_EXPORT` | —— | 同上 | ★ `finsh_system_init`（**msh 的来源**） |
+| —— | —— | `rti_end` (`"6.end"`) | —— | 段终点 |
+
+**⚠️ 与官方文档描述的差异**
+
+RT-Thread 文档常说"6 级（0~5）"，但**源码里是 0~6 共 7 个数字级别 + 3 个 `.end` 分段标记**。
+以 `rtdef.h:179-198` 和 map 实测为准。
 
 **为什么级别 1 单独在调度器之前跑？**
-因为板级初始化（时钟、内存、控制台）是后面一切的前提。而 2~6 依赖调度器与堆，所以放到 `main` 线程里跑。
 
-## 4.4 为什么要这么设计
+板级初始化（时钟、内存、控制台）是后面一切的前提 —— 尤其**控制台必须先就绪**，
+否则后面组件初始化出错时连日志都打不出来。
 
-`【你要填】` 用你自己的话写 3~5 句，要覆盖：
-- **解耦**：驱动自己"声明"要被初始化，不需要有人手工维护一张调用表
-- **可裁剪**：不开的组件不编译 → 不进段 → 自动不执行
-- **顺序可控**：靠 level 分层，不靠人记调用顺序
+级别 2~6 依赖调度器（要用线程）和堆（要分配内存），所以放到 `main` 线程里跑。
+
+## 4.4 为什么要这么设计（面试口径）
+
+> **【你要填】** 用你自己的话写 3~5 句，要覆盖下面三点。
+> 提示：不要背概念，用你项目里的事实举例。
+
+| 要点 | 怎么用本项目的事实说明 |
+|---|---|
+| **解耦** | `dfs_init` 在 `dfs.o` 里，`finsh_system_init` 在 `shell.o` 里 —— 它们**互不知道对方存在**，各自注册就自动按序执行。没有一张手工维护的调用表 |
+| **可裁剪** | `.rti_fn.3` 是空的 —— 因为对应级别的驱动一个都没启用。**关掉组件，编译都不进段，自然不执行**，运行时零开销 |
+| **顺序可控** | 靠 level 分层（0/1/2.../6）+ `.end` 哨兵切段。不靠人记调用顺序，也不靠文档 
 
 ---
 
