@@ -50,7 +50,13 @@ function fetch(urlStr, depth = 0, resumeFrom = 0) {
   const u = new URL(urlStr);
   const mod = u.protocol === 'https:' ? https : http;
 
-  const headers = {};
+  // 必须带 User-Agent：部分镜像（如清华 TUNA）会拒绝无 UA 的请求并返回 403。
+  // 2026-09-14 实测：同一 URL 用 curl 可下（206），用无 UA 的 Node 请求被拒（403）。
+  const headers = {
+    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36',
+    'Accept': '*/*',
+    'Accept-Encoding': 'identity',
+  };
   if (resumeFrom > 0 && !headOnly) {
     headers['Range'] = `bytes=${resumeFrom}-`;
   }

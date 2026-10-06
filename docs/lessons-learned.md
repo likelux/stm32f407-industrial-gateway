@@ -612,6 +612,102 @@ $b = [System.IO.File]::ReadAllBytes($path)
 
 ---
 
+## 14. 【补充 2026-09-15】§8 的后续：Keil 文件列表腐烂，连续踩了 4 次
+
+> 这一节是 §8 的**实证补充**。§8 当时只是"推测这个坑会发生"，
+> 这里记录了它**实际连续发生了 4 次**的过程，以及归纳出的一条通用规律。
+
+### 现象（4 次，表面各不相同）
+
+| # | 表面现象 | 实际缺的东西 |
+|---|---|---|
+| 1 | 写了 `can_config.c`（`HAL_CAN_MspInit`），编译后毫无反应 | 文件不在 Keil 列表 |
+| 2 | `list device` 里没有 `can1` | `drv_can.c` 不在 Keil 列表 |
+| 3 | 修完 #2 后仍报 `unknown type name 'CAN_FilterTypeDef'` 之类 | `Src\stm32f4xx_hal_can.c` 不在 Keil 列表 |
+| 4 | `L6218E: Undefined symbol rt_hw_can_isr (referred from drv_can.o)` | `dev_can.c` 不在 Keil 列表 |
+
+### 根因（唯一，但表现多样）
+
+```
+firmware/rtconfig.h 里开了一个新宏（如 #define RT_USING_CAN）
+        ↓
+GCC 路径：SConscript 里 Glob('*.c') 自动把新文件收进编译    ✅ 自动
+        ↓
+Keil 路径：project.uvprojx 是【手工维护的文件清单】，
+           当初用 scons --target=mdk5 生成时该宏还没开，
+           scons 自然不会把相关文件写进去                    ❌ 不自动
+        ↓
+文件在磁盘上有、在 GCC 里编了，但 Keil 根本不知道它存在
+```
+
+**关键点：这不是"文件丢了"，而是"两套构建系统的文件来源机制不同"。**
+- GCC：**文件系统即事实** —— 目录里有什么就编什么
+- Keil：**清单即事实** —— 清单里写什么才编什么
+
+### 为什么现象千奇百怪
+
+因为缺的**层级不同**，报错位置就不同：
+
+| 缺的层级 | 报错/现象 |
+|---|---|
+| BSP 的 `MspInit` 实现 | **静默失败**，什么都没有（最坑） |
+| HAL 驱动的 `.c` | 编译期 `unknown type name` |
+| 驱动层 `drv_xxx.c` | 设备不注册，运行期才发现（`list device` 少一项） |
+| 框架层 `dev_xxx.c` | **链接期** `L6218E Undefined symbol` |
+
+> **静默失败 > 编译报错 > 链接报错**，按排查难度排序。
+> 第 1 次（静默）最耗时间，第 4 次（链接报错）反而最好定位。
+
+### 通用规律（本项目最重要的一条）
+
+> **凡是"在 `rtconfig.h` 里用宏开关控制是否参与编译"的文件，GCC 会自动收，Keil 必须手工加。**
+
+这条规律的适用范围是**全部 RT-Thread 组件**，不止 CAN：
+
+| 以后你每开一个新宏 | Keil 要手加的文件 |
+|---|---|
+| `BSP_USING_SPI` | `drv_spi.c`、`drv_spi_flash.c`、`stm32f4xx_hal_spi.c`… |
+| `RT_USING_SFUD` / `BSP_USING_FS` | `dev_spi_flash.c`、`dfs_*.c`、`elmfat`… |
+| `BSP_USING_ONBOARD_LCD` | `drv_lcd.c`、`drv_lcd_panel.c`… |
+| `BSP_USING_LVGL` | LVGL 全部源文件 |
+| `RT_USING_RTC` | `drv_rtc.c`、`stm32f4xx_hal_rtc.c`… |
+
+### 正确的应对流程
+
+```
+在 rtconfig.h 里开一个新宏
+    ↓
+① 先跑 GCC 编译（build-rtthread.cmd），确认代码本身没问题
+    ↓
+② 重新生成 Keil 工程（不要手改 XML）：
+      cd firmware
+      set PYTHONUTF8=1
+      python -m SCons --target=mdk5
+    ↓
+③ ⚠️ 重新生成后必须重新检查两处（生成器会重置）：
+      · Options for Target → Utilities 页 → Use Debug Driver（见 §9）
+      · 新增文件的编译选项
+    ↓
+④ Keil Rebuild，确认输出里有新文件的 compiling 行数
+```
+
+### 判据
+
+> **看到"设备不注册"、"符号未定义"、"类型不认识" 这类错误，
+> 第一件事不是读报错，而是先问：这个文件在 Keil 的文件列表里吗？**
+>
+> 因为在 RT-Thread + Keil 组合下，**报错内容和真正缺失的文件往往不在同一层**
+> （`rt_hw_can_isr` 报在 `drv_can.o`，缺的却是 `dev_can.c`）。
+
+### 与前文的关系
+
+§8 的结论是"**把 `project.uvprojx` 当成生成物，不要手工维护**" —— 这次得到了验证：
+手工往 XML 里插文件（`dev_can.c` 那次）虽然能编译通过，
+但**下一个宏一开，同样的问题会以另一种形式再来一次**。
+根解始终是 `scons --target=mdk5` 重新生成。
+
+---
+
 ## 附：本阶段的问题时间线
 
 | 顺序 | 问题 | 根因类别 | 耗时 |
@@ -637,5 +733,22 @@ $b = [System.IO.File]::ReadAllBytes($path)
 | 19 | 串口"发送新行"没勾 | 工具选项 | 短 |
 | 20 | OpenOCD 打不开 ST-Link（驱动冲突） | 驱动 | 短（选择不修） |
 
-**结论**：W0 阶段**没有一个问题是"代码写错"**，全部是**环境、配置、路径、工具链**问题。
+### W1 阶段（2026-09-15，CAN 外设打通）
+
+| 顺序 | 问题 | 根因类别 | 耗时 |
+|---|---|---|---|
+| 21 | 同时开 `HAL_CAN_MODULE_ENABLED` + `HAL_CAN_LEGACY_MODULE_ENABLED` → 类型冲突 | 配置互斥 | 中 |
+| 22 | 只留 Legacy → `unknown type name 'CAN_FilterTypeDef'` | **方向错误**（AI 的错建议） | 中 |
+| 23 | `can_config.c` 写了但无反应 | **不在 Keil 列表（静默）** | 长 |
+| 24 | `can1` 不出现 | **`drv_can.c` 不在 Keil 列表** | 中 |
+| 25 | 仍报类型不认识 | **`Src\stm32f4xx_hal_can.c` 不在 Keil 列表** | 中 |
+| 26 | `L6218E: Undefined symbol rt_hw_can_isr` | **`dev_can.c` 不在 Keil 列表** | 短 |
+
+**W1 补充结论**：问题 23~26 是**同一个根因的 4 次不同表现**（见 §14）。
+真正的教训不是"漏加了哪个文件"，而是**没有先建立"GCC 自动 / Keil 手工"这条认知**，
+所以在现象层反复排查了 4 轮。
+
+**贯穿 W0+W1 的总结论**：到目前为止**没有一个问题是"算法/逻辑写错"**，
+全部是**环境、配置、路径、工具链、构建系统**问题。
 这是嵌入式开发初期的典型特征 —— 也是为什么"环境搭建"本身就是一项需要认真对待的工作。
+**但要警惕它变成常态**：如果 W2~W18 仍然全是环境问题，说明在回避真正的技术难点。
