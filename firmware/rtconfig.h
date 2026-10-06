@@ -64,13 +64,6 @@
 
 /* end of rt_strnlen options */
 /* end of klibc options */
-/* 2026-09-14 由 12 改为 16：
- * 原值 12 导致 components/drivers/i2c/dev_i2c_core.c 里
- *   rt_mutex_init(&bus->lock, "i2c_bus_lock", ...)   （名字 13 字符）
- * 触发内核断言并挂死启动：
- *   Object name i2c_bus_lock exceeds RT_NAME_MAX=12
- *   (obj_name_len <= RT_NAME_MAX - 1) assertion failed at rt_object_init
- * 代价：每个内核对象多占 4 字节，本工程约 33 个对象 → 约 +132 字节 RAM。 */
 #define RT_NAME_MAX 16
 #define RT_CPUS_NR 1
 #define RT_ALIGN_SIZE 8
@@ -165,6 +158,7 @@
 #define RT_USING_SERIAL_V1
 #define RT_SERIAL_USING_DMA
 #define RT_SERIAL_RB_BUFSZ 64
+#define RT_USING_CAN
 #define RT_USING_I2C
 #define RT_USING_I2C_BITOPS
 #define RT_USING_PIN
@@ -495,6 +489,11 @@
 /* Onboard Peripheral Drivers */
 
 #define BSP_USING_USB_TO_USART
+#define BSP_ETH_LEGACY_MODULE_ENABLED
+#define BSP_USING_ETH
+#define PHY_USING_LAN8720A
+#define BSP_USING_CAN
+#define BSP_USING_CAN1
 /* end of Onboard Peripheral Drivers */
 
 /* On-chip Peripheral Drivers */

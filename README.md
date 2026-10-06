@@ -39,11 +39,11 @@ gateway/
 
 | 工具 | 版本 | 状态 |
 |---|---|---|
-| git | 2.55 | ✅ 已装 |
-| Keil MDK | — | ✅ 已装（备用构建路径） |
-| Python | 3.11+ | ❌ **待装** |
-| arm-none-eabi-gcc | 13.x | ❌ **待装** |
-| scons | 4.x | ❌ 待装（pip） |
+| git | 2.55 | ✅ `D:\GIT\Git\cmd\git.exe` |
+| Keil MDK | — | ✅ `D:\keilv5\ARM\UV4\UV4.exe`（当前主构建路径） |
+| Python | 3.12.10 | ✅ `D:\Embedded\toolchain\python312` |
+| arm-none-eabi-gcc | 10.3-2021.10（newlib 4.1.0） | ✅ `D:\Embedded\toolchain\arm-gcc-10.3`（**EXEC_PATH 必须带 `\bin`**，见 lessons §6） |
+| scons | 4.11.1 | ✅ `python -m SCons` |
 
 ### 安装（国内镜像）
 
@@ -69,7 +69,12 @@ arm-none-eabi-gcc --version
 |---|---|
 | 开发板 | 正点原子探索者 STM32F407（用户报告 V3.4，待丝印确认） |
 | 主控 | STM32F407ZGT6（1MB Flash / 192KB RAM） |
-| RT-Thread 版本 | 待定（W0 选定，记录在此） |
+| RT-Thread 版本 | **v5.2.2**（tag，commit `ddf52e2c`） |
 | 项目起始 | 2026-09-13 |
+
+> ⚠️ **配置改动的强制流程**（2026-10 教训）：
+> 开关外设时必须让 **`.config` / `rtconfig.h` / `project.uvprojx`** 三处一致，
+> 然后跑 `python scripts/check-config-sync.py` 确认输出 `[OK]`。
+> 原因是 2026-09-16 的一次工作区还原只补回了 CAN、丢了以太网，而文档仍写着"已验证"。
 
 > 版本变更必须更新本表。板子实际版本见 `docs/board-facts.md`。

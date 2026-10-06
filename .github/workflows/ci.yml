@@ -1,0 +1,93 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # 1) 配置漂移检查 —— 这是本项目最特殊、也最值钱的一项
+  #
+  #    背景：firmware 的配置分散在三处，任何一处不同步都会「静默」生效：
+  #      · .config         menuconfig 的真源
+  #      · rtconfig.h      GCC(scons) 与 Keil 两个编译器共同的真源
+  #      · project.uvprojx Keil 的【文件清单】真源（宏开关控制的文件必须手工加）
+  #    2026-09 就因为 .config 与 rtconfig.h 不同步，丢掉了已验证通过的以太网配置。
+  # ---------------------------------------------------------------------------
+  config-sync:
+    name: 配置一致性（.config ↔ rtconfig.h）
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 检查 .config 与 rtconfig.h 是否一致
+        run: python3 scripts/check-config-sync.py
+
+  # ---------------------------------------------------------------------------
+  # 2) 静态分析（先只报告、不拦合入；等代码稳定后再把 --error-exitcode 改成 1）
+  # ---------------------------------------------------------------------------
+  static-analysis:
+    name: cppcheck 静态分析
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装 cppcheck
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cppcheck
+
+      - name: 扫描应用层与板级移植层
+        run: |
+          cppcheck \
+            --enable=warning,style,performance,portability \
+            --error-exitcode=0 \
+            --inline-suppr \
+            --template='{file}:{line}: {severity}: {message} [{id}]' \
+            firmware/applications firmware/board/ports \
+            2>&1 | tee cppcheck.log
+
+      - name: 归档报告
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cppcheck-log
+          path: cppcheck.log
+
+  # ---------------------------------------------------------------------------
+  # 3) PC 端单元测试（W2 目标）
+  #    tests/project.yml 还不存在时自动跳过，不会让 CI 变红。
+  # ---------------------------------------------------------------------------
+  unit-tests:
+    name: 单元测试（Ceedling）
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 探测测试工程是否存在
+        id: probe
+        run: |
+          if [ -f tests/project.yml ]; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "found=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: 未配置时给出提示
+        if: steps.probe.outputs.found == 'false'
+        run: echo "::notice::tests/project.yml 还没建立（W2 阶段目标），本 job 先跳过。"
+
+      - uses: ruby/setup-ruby@v1
+        if: steps.probe.outputs.found == 'true'
+        with:
+          ruby-version: '3.2'
+
+      - name: 运行测试
+        if: steps.probe.outputs.found == 'true'
+        working-directory: tests
+        run: |
+          gem install ceedling --no-document
+          ceedling test:all
