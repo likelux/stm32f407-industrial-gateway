@@ -266,3 +266,44 @@ rt_mutex_init(&bus->lock, "i2c_bus_lock", RT_IPC_FLAG_PRIO);
 | 内存/线程运行时自省 | ✅ `free` / `ps` / `backtrace` | ⚠️ 需自行实现 |
 
 **这是"RT-Thread 给一个操作系统，FreeRTOS 给一个调度器"的具体体现。**
+
+---
+
+## 10. 【补充 2026-10-12】GCC 路径基线（启用 CAN + 以太网之后）
+
+> **为什么要单列一节**：第 2 节的数字是 **Keil / ARMCC** 编出来的，
+> 而 GCC（scons）的优化等级、调试信息、库实现都不同 ——
+> **两套工具链的数字不能直接比**。基线必须按工具链分开记，否则"变化"会被误读成"代码变胖了"。
+
+**构建方式**：`scripts\build-rtthread.cmd`
+（GCC 10.3-2021.10 / newlib 4.1.0 / `rtconfig.py` 的 `BUILD='debug'` → `-O0 -g`）
+
+```
+Memory region         Used Size  Region Size  %age Used
+            CODE:      245640 B         1 MB     23.43%
+            RAM1:       51192 B       128 KB     39.06%
+   text    data     bss     dec     hex filename
+ 245640    2820   48368  296828   4877c rt-thread.elf
+```
+
+| 项 | GCC（本节，**含 CAN + 以太网**） | Keil（第 2 节，**两者都还没有**） | 可比性 |
+|---|---|---|---|
+| Flash（text） | 245,640 B | 134,570 + 12,766 = 147,336 B | ❌ **不可比**：GCC 是 `-O0 -g`（带调试信息），ARMCC 走了优化 |
+| RAM（data + bss） | **51,188 B（39.06%）** | **49,112 B（37.4%）** | ✅ 可比 → **+2,076 B** |
+| RAM 增量来源 | —— | —— | CAN 设备 + 以太网（netdev / PHY / lwIP 以太网缓冲）+ 新增应用代码 |
+
+**怎么用这份基线**
+
+- 以后每加一个模块，**只看 RAM 增量**（`data + bss`）—— 它与优化等级基本无关；
+- **Flash 必须在同一工具链、同一优化等级下比**。想公平比较 Flash 占用，
+  把 `rtconfig.py` 的 `BUILD` 改成 `'release'`（→ `-O2`）再编一次，两者同时记。
+
+### ⚠️ 本节的数字**尚未上板验证**
+
+编译通过 ≠ 运行正确（见 `lessons-learned.md §15`：`rt_strtoul` 藏了半个月）。
+本节基线还缺这几项，烧录后补上：
+
+- [ ] `list device` 出现 **`e0`** —— 以太网真正生效的唯一证据
+- [ ] `ifconfig` 输出（应与 `rtconfig.h` 的 `192.168.1.30` 一致）
+- [ ] `free` / `ps` 实测值（与第 3、4 节的 Keil 基线对照）
+- [ ] `can_burst 5` 正常发出 5 帧（修复 `#15`/`#16` 后的真机验证）

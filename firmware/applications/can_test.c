@@ -3,7 +3,7 @@
 #include <board.h>
 #include <drv_gpio.h>
 #include  <stm32f4xx_hal.h>
-
+#include <stdlib.h>
 
 #define CAN_DEV_NAME "can1"
 
@@ -112,15 +112,15 @@ static void  can_rx_thread_entry (void *param)
 }
 
 //调用can_send，
-static int can_burst (int *argc , char **argv)
+static int can_burst (int  argc , char **argv)
 {
-    if(*argc <2 )
+    if(argc <2 )
     {
         rt_kprintf("can_burat <count > ! \r\n");
         return -RT_ERROR;
     }
 
-    int n = rt_strtoul(argv[1],NULL ,10);
+    int n = strtoul(argv[1],NULL ,10);
     for (int i =0; i<n;i++)
     {
         can_send ();
