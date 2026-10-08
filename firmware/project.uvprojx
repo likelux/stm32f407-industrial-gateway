@@ -336,7 +336,7 @@
               <MiscControls></MiscControls>
               <Define>USE_HAL_DRIVER, __CLK_TCK=RT_TICK_PER_SECOND, STM32F407xx, __RTTHREAD__, RT_USING_LIBC, __STDC_LIMIT_MACROS, RT_USING_ARMLIBC</Define>
               <Undefine></Undefine>
-              <IncludePath>..\external\rt-thread\components\net\lwip\lwip-2.0.3\src\include\ipv4;..\external\rt-thread\components\drivers\include;..\external\rt-thread\components\drivers\include;..\external\rt-thread\components\net\sal\include;..\external\rt-thread\components\dfs\dfs_v1\include;..\external\rt-thread\components\net\sal\include\socket\sys_socket;libraries\HAL_Drivers\drivers;..\external\rt-thread\components\drivers\include;..\external\rt-thread\components\net\sal\include\socket;libraries\HAL_Drivers;..\external\rt-thread\components\drivers\include;packages\stm32f4_cmsis_driver-latest\Include;..\external\rt-thread\libcpu\arm\cortex-m4;..\external\rt-thread\components\libc\compilers\common\include;..\external\rt-thread\components\net\lwip\port;..\external\rt-thread\components\net\sal\impl;packages\stm32f4_hal_driver-latest\Inc;board\CubeMX_Config\Inc;applications;..\external\rt-thread\components\libc\posix\ipc;..\external\rt-thread\components\drivers\include;..\external\rt-thread\components\libc\posix\io\eventfd;..\external\rt-thread\components\net\utest;..\external\rt-thread\components\drivers\include;..\external\rt-thread\libcpu\arm\common;..\external\rt-thread\components\net\sal\include\dfs_net;..\external\rt-thread\components\libc\compilers\common\extension\fcntl\octal;.;..\external\rt-thread\components\drivers\smp_call;..\external\rt-thread\components\finsh;..\external\rt-thread\include;..\external\rt-thread\components\libc\posix\io\epoll;board\ports;..\external\rt-thread\components\net\lwip\lwip-2.0.3\src\include;..\external\rt-thread\components\libc\compilers\common\extension;libraries\HAL_Drivers\drivers\config;..\external\rt-thread\components\dfs\dfs_v1\filesystems\devfs;board;..\external\rt-thread\components\net\netdev\include;packages\stm32f4_hal_driver-latest\Inc\Legacy;..\external\rt-thread\components\libc\posix\io\poll;..\external\rt-thread\components\net\lwip\lwip-2.0.3\src\include\netif;packages\CMSIS-Core-latest\Include;..\external\rt-thread\components\drivers\include;..\external\rt-thread\components\drivers\phy</IncludePath>
+              <IncludePath>..\external\rt-thread\components\net\lwip\lwip-2.0.3\src\include\ipv4;..\external\rt-thread\components\drivers\include;..\external\rt-thread\components\drivers\include;..\external\rt-thread\components\net\sal\include;..\external\rt-thread\components\dfs\dfs_v1\include;..\external\rt-thread\components\net\sal\include\socket\sys_socket;libraries\HAL_Drivers\drivers;..\external\rt-thread\components\drivers\include;..\external\rt-thread\components\net\sal\include\socket;libraries\HAL_Drivers;..\external\rt-thread\components\drivers\include;packages\stm32f4_cmsis_driver-latest\Include;..\external\rt-thread\libcpu\arm\cortex-m4;..\external\rt-thread\components\libc\compilers\common\include;..\external\rt-thread\components\net\lwip\port;..\external\rt-thread\components\net\sal\impl;packages\stm32f4_hal_driver-latest\Inc;board\CubeMX_Config\Inc;applications;..\external\rt-thread\components\libc\posix\ipc;..\external\rt-thread\components\drivers\include;..\external\rt-thread\components\libc\posix\io\eventfd;..\external\rt-thread\components\net\utest;..\external\rt-thread\components\drivers\include;..\external\rt-thread\libcpu\arm\common;..\external\rt-thread\components\net\sal\include\dfs_net;..\external\rt-thread\components\libc\compilers\common\extension\fcntl\octal;.;..\external\rt-thread\components\drivers\smp_call;..\external\rt-thread\components\finsh;..\external\rt-thread\include;..\external\rt-thread\components\libc\posix\io\epoll;board\ports;..\external\rt-thread\components\net\lwip\lwip-2.0.3\src\include;..\external\rt-thread\components\libc\compilers\common\extension;libraries\HAL_Drivers\drivers\config;..\external\rt-thread\components\dfs\dfs_v1\filesystems\devfs;board;..\external\rt-thread\components\net\netdev\include;packages\stm32f4_hal_driver-latest\Inc\Legacy;..\external\rt-thread\components\libc\posix\io\poll;..\external\rt-thread\components\net\lwip\lwip-2.0.3\src\include\netif;packages\CMSIS-Core-latest\Include;..\external\rt-thread\components\drivers\include;..\external\rt-thread\components\drivers\phy;.\applications\logic</IncludePath>
             </VariousControls>
           </Cads>
           <Aads>
@@ -394,6 +394,16 @@
               <FileName>key.c</FileName>
               <FileType>1</FileType>
               <FilePath>applications\key.c</FilePath>
+            </File>
+            <File>
+              <FileName>can_stats.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\applications\logic\can_stats.c</FilePath>
+            </File>
+            <File>
+              <FileName>can_stats.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>.\applications\logic\can_stats.h</FilePath>
             </File>
           </Files>
         </Group>

@@ -4,14 +4,11 @@
 #include <drv_gpio.h>
 #include  <stm32f4xx_hal.h>
 #include <stdlib.h>
-
+#include "can_stats.h"
 #define CAN_DEV_NAME "can1"
 
 static rt_device_t can_dev;
 
-static rt_uint32_t rx_cnt = 0;   //收到多少帧
-static rt_uint32_t rx_err =0;   //接受错误次数
-static rt_uint32_t tx_cnt =0 ;   //发送多少帧
 
 /*手动添加CAN1的时钟和引脚，不依赖HAL_CAN_MspInit的钩子*/
 
@@ -63,7 +60,7 @@ int can_send (void )
     n = rt_device_write(can_dev, 0, &msg, sizeof(msg)); 
 
     rt_kprintf("write ret : %d\n",n);
-    tx_cnt++;
+    can_stats_on_tx();
 
     return  0;
 }
@@ -91,19 +88,19 @@ static void  can_rx_thread_entry (void *param)
 
         if(n > 0)
         {
-            rx_cnt++;
+            can_stats_on_rx();
 
-            if(rx_cnt <= 3)
+            if(can_stats_get_rx() <= 3)
             {
                 rt_kprintf("RX id :%x  IDE : %d LEN: %d data: 02%x 02%x 02%x 02%x 02%x 02%x 02%x 02%x \n",
                 msg.id,msg.ide ,msg.len,
                 msg.data[0],msg.data[1],msg.data[2],msg.data[3],
                 msg.data[4],msg.data[5],msg.data[6],msg.data[7]);
             }
-            else if(rx_cnt % 1000 ==0 && rx_cnt != 0)
+            else if(can_stats_get_rx() % 1000 ==0 && can_stats_get_rx() != 0)
             {
-                rt_uint16_t loss =tx_cnt  -rx_cnt ;
-                rt_kprintf("RX total : %d loss : %d\n",rx_cnt,loss);    
+                int32_t loss = can_stats_loss();
+                rt_kprintf("RX total : %d loss : %d\n",can_stats_get_rx(),loss);    
             }
            
         }
@@ -136,6 +133,7 @@ int can_test_init(void )
     rt_err_t res;
     rt_uint32_t mode ;
 
+    can_stats_reset();
     can1_hw_prepare();
     can_dev =rt_device_find (CAN_DEV_NAME);   
 
