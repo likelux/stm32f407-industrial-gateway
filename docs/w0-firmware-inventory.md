@@ -269,7 +269,7 @@ rt_mutex_init(&bus->lock, "i2c_bus_lock", RT_IPC_FLAG_PRIO);
 
 ---
 
-## 10. 【补充 2026-10-12】GCC 路径基线（启用 CAN + 以太网之后）
+## 10. 【补充 2026-10-08】GCC 路径基线（启用 CAN + 以太网之后）
 
 > **为什么要单列一节**：第 2 节的数字是 **Keil / ARMCC** 编出来的，
 > 而 GCC（scons）的优化等级、调试信息、库实现都不同 ——
@@ -298,12 +298,64 @@ Memory region         Used Size  Region Size  %age Used
 - **Flash 必须在同一工具链、同一优化等级下比**。想公平比较 Flash 占用，
   把 `rtconfig.py` 的 `BUILD` 改成 `'release'`（→ `-O2`）再编一次，两者同时记。
 
-### ⚠️ 本节的数字**尚未上板验证**
+### ✅ 上板验证记录（2026-10-08 13:2x，Keil 烧录，串口 COM4）
 
-编译通过 ≠ 运行正确（见 `lessons-learned.md §15`：`rt_strtoul` 藏了半个月）。
-本节基线还缺这几项，烧录后补上：
+```
+msh />list device
+device                   type         ref count
+---------------- -------------------- ----------
+e0               Network Interface    1        <- 以太网真正生效的证据
+i2c2             I2C Bus              0
+can1             CAN Device           0
+uart1            Character Device     2
+pin              Pin Device           0
 
-- [ ] `list device` 出现 **`e0`** —— 以太网真正生效的唯一证据
-- [ ] `ifconfig` 输出（应与 `rtconfig.h` 的 `192.168.1.30` 一致）
-- [ ] `free` / `ps` 实测值（与第 3、4 节的 Keil 基线对照）
-- [ ] `can_burst 5` 正常发出 5 帧（修复 `#15`/`#16` 后的真机验证）
+msh />ifconfig
+network interface device: e0 (Default)
+MTU: 1500
+MAC: 00 80 e1 18 32 34
+FLAGS: UP LINK_UP INTERNET_DOWN DHCP_ENABLE ETHARP BROADCAST IGMP
+ip address: 0.0.0.0      <- 预期：DHCP 开着且无服务器
+gw address: 0.0.0.0
+net mask  : 0.0.0.0
+
+msh />can_test_init
+CAN1 gpio ready : PD0/PD1 as AF9
+can1 found
+can1 opened
+set loopback : 0
+canrx thread starup!
+
+msh />can_burst 5
+write ret : 16      ×5        <- 16 是【字节数】不是帧数（sizeof(rt_can_msg)）
+RX id :123  IDE : 0 LEN: 8 data: 020 021 022 023 024 025 026 027
+cam_brust done                <- 提示信息本身有错别字（待修）
+
+msh />free
+total    : 80576     used     : 26952
+maximum  : 27352     available: 53624
+```
+
+| 项 | W0 基线（无 ETH/CAN） | 本次实测 | 判读 |
+|---|---|---|---|
+| `free` total | 81,800 | 80,576 | −1,224（静态占用变大 → 堆变小） |
+| `free` used | 11,048 | 26,952 | **+15,904**（以太网驱动+lwIP+CAN 线程栈） |
+| `free` maximum | 11,112 | 27,352 | 占总量 34%，余量充足 |
+| `list device` | 无 `e0` | **有 `e0`** | ✅ 以太网配置恢复成功 |
+| CAN 回环 | 未跑通（命令会崩） | 收到 0x123 / 8 字节 / 数据 00~07 正确 | ✅ `#15`/`#16` 修复生效 |
+
+**记录下来的两个待查现象**（不要现在动，等有条件时再查）：
+
+1. **没插网线却报了 `LINK_UP`** —— 物理上不该出现。怀疑与 LAN8720A 的 link 状态位
+   "读一次即清零"（latching）特性有关，而 `drv_eth.c:415` 只读了一次
+   `PHY_BASIC_STATUS_REG`。等有网线时验证：若"显示 LINK_UP 但 ping 不通"，就从这条查。
+2. **静态 IP `192.168.1.30` 不生效** —— 因为 `RT_LWIP_DHCP`（`rtconfig.h:221`）是开着的。
+   lwIP 在 DHCP 开启时不使用静态地址。W9 要用固定 IP 时，先关 DHCP。
+   （`docs/TODO.md` 里"板子默认 192.168.1.30"那条备注也要同步修正。）
+
+**顺带发现的两个"输出会骗人"**（属于代码可读性问题，已记入 `TODO.md`）：
+
+- `"data: 02%x"` 写法反了，正确是 `"%02x"`。所以打印出的 `020 021 022` 里，
+  前两个字符是字面量 `02`，真实数据是 `00 01 02 … 07`。
+- 多线程同时 `rt_kprintf` 会造成**输出交错**（本次实测：`wRX id :123 … 0X id :123 IDE22`），
+  日志不可信 —— 这是 W7 日志模块要解决的正式课题。
