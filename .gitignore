@@ -11,6 +11,8 @@ Listings/
 *.bin
 *.hex
 *.map
+*.exe
+*.out
 
 # ---- Keil MDK ----
 *.uvguix.*
