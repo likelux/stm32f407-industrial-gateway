@@ -823,3 +823,60 @@ Keil 路径：project.uvprojx 是【手工维护的文件清单】，
 > **③ 每开一个宏 / 每加一个外设，跑一次全量编译**（GCC 路径最便宜）——
 > 链接期与运行期的缺陷只有这样才会浮出来。
 > **④ grep 符号名时永远先限制文件类型**，否则会被自己的文档误导。
+
+---
+
+## 16. 【补充 2026-10-08】`.txt` 后缀让 `SConscript` 完全失效（静默漏编）
+
+### 现象
+
+在 `firmware/applications/logic/` 下放好了 `can_stats.c`，并新建了构建脚本，
+但编译输出是：
+
+```
+scons: `.' is up to date.
+[RESULT] BUILD OK
+```
+
+**编译成功、零报错**，但 `can_stats.o` 根本没生成，ELF 大小一个字节没变。
+
+### 根因
+
+编辑器新建文件时给文件名**自动加了 `.txt`** → 实际文件叫 **`SConscript.txt`**。
+而 SCons 只认**精确文件名 `SConscript`**：名字不对，它当这个子目录不存在，
+`Glob('*.c')` 自然不会收 `can_stats.c`。
+
+`applications/SConscript` 的递归逻辑（第 10~13 行）判断的就是这个精确名字：
+
+```python
+if os.path.isfile(os.path.join(cwd, item, 'SConscript')):   # 必须是 SConscript，不能有后缀
+```
+
+### 解法
+
+```powershell
+Rename-Item 'SConscript.txt' 'SConscript'
+```
+
+改完立刻出现 `CC build\applications\logic\can_stats.o`。
+
+### 一个必须记住的推论（很有用）
+
+`can_stats.c` 编进去了，但 `arm-none-eabi-nm rt-thread.elf | grep can_stats` **搜不到符号** ——
+这是**正常的**：此时还没有任何代码调用它，`--gc-sections` 把没被引用的段丢掉了。
+
+> 所以判据要分清：
+> - **"有没有被编译"** → 看编译输出里有没有 `xxx.o`
+> - **"有没有被链接进固件"** → 看 ELF 里有没有符号（`nm`）
+>
+> 等 `can_test.c` 真的调用 `can_stats_*`，符号才会出现在 ELF 里 ——
+> **这正好可以作为"接线成功"的判据。**
+
+### 下个项目怎么避免
+
+> **① 约定名字的文件（`SConscript` / `Makefile` / `.gitignore` / `SConstruct`）建完立刻核对全名**，
+> 尤其是用编辑器"新建文件"或资源管理器改名时 —— 它们很容易被加上 `.txt`。
+> 资源管理器里改名要输入带引号的 `"SConscript"`（或末尾加点的 `SConscript.`）。
+> **② 这类错误不报错、只静默**，所以判断依据只能是"**我预期的那个产物出现了吗**"
+> （编译日志里的 `xxx.o`、ELF 里的符号、`list device` 里的设备名）。
+> 这与 §14（Keil 文件列表）、§15（`rt_strtoul`）是**同一类失败**：**没有报错 ≠ 生效了**。
