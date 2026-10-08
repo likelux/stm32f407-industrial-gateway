@@ -122,7 +122,7 @@ elif PLATFORM == 'armcc':
     DEVICE = ' --cpu Cortex-M4.fp '
     CFLAGS = '-c ' + DEVICE + ' --apcs=interwork --c99'
     AFLAGS = DEVICE + ' --apcs=interwork '
-    # 2026-10-12: 前缀 r 修正 SyntaxWarning: invalid escape sequence '\l'
+    # 2026-10-08: 前缀 r 修正 SyntaxWarning: invalid escape sequence '\l'
     # （'\l' 不是合法转义，Python 3.12 每次构建都会打印警告 —— 警告疲劳会掩盖真问题）
     LFLAGS = DEVICE + r' --scatter "board\linker_scripts\link.sct" --info sizes --info totals --info unused --info veneers --list rt-thread.map --strict'
     CFLAGS += ' -I' + EXEC_PATH + '/ARM/ARMCC/include'
