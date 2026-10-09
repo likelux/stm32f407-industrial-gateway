@@ -70,7 +70,7 @@ jobs:
       - name: 探测测试工程是否存在
         id: probe
         run: |
-          if [ -f tests/project.yml ]; then
+          if [ -f tests/unit/project.yml ]; then
             echo "found=true" >> "$GITHUB_OUTPUT"
           else
             echo "found=false" >> "$GITHUB_OUTPUT"
@@ -78,16 +78,19 @@ jobs:
 
       - name: 未配置时给出提示
         if: steps.probe.outputs.found == 'false'
-        run: echo "::notice::tests/project.yml 还没建立（W2 阶段目标），本 job 先跳过。"
+        run: echo "::notice::tests/unit/project.yml 还没建立，本 job 先跳过。"
 
       - uses: ruby/setup-ruby@v1
         if: steps.probe.outputs.found == 'true'
         with:
-          ruby-version: '3.2'
+          # 与本地 WSL 的 Ruby 保持一致（wsl: ruby 3.3.8 / ceedling 1.1.10）
+          ruby-version: '3.3'
 
-      - name: 运行测试
+      - name: 安装 Ceedling 并运行全部单元测试
         if: steps.probe.outputs.found == 'true'
-        working-directory: tests
+        working-directory: tests/unit
         run: |
+          # 说明：project.yml 的 :source: 指向 ../../firmware/applications/logic
+          # 所以这里测的就是【固件里那份真实源码】，不是副本。
           gem install ceedling --no-document
           ceedling test:all
