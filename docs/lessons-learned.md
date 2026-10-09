@@ -880,3 +880,74 @@ Rename-Item 'SConscript.txt' 'SConscript'
 > **② 这类错误不报错、只静默**，所以判断依据只能是"**我预期的那个产物出现了吗**"
 > （编译日志里的 `xxx.o`、ELF 里的符号、`list device` 里的设备名）。
 > 这与 §14（Keil 文件列表）、§15（`rt_strtoul`）是**同一类失败**：**没有报错 ≠ 生效了**。
+
+---
+
+## 17. 【补充 2026-10-08】装好了却"命令找不到"：用户安装 vs 系统安装 + 死链接
+
+> 背景：在 WSL 的 Ubuntu 里装 Ceedling（W2 单元测试框架）。`gem list` 明明显示装好了 1.1.10，
+> 但敲 `ceedling` 永远 `command not found`。**连续踩了两个坑。** 两个都属于"环境类"，但根因完全不同。
+
+### 坑 1：`gem environment gemdir` 报的是**系统**目录，不是**你实际装的**目录
+
+```
+$ gem list ceedling
+ceedling (1.1.10)                      ← 装好了
+
+$ gem environment gemdir
+/var/lib/gems/3.3.0                    ← 系统目录（需要 sudo 才能写）
+
+$ ls -l ~/.local/share/gem/ruby/*/bin/ceedling
+/home/wpc/.local/share/gem/ruby/3.3.0/bin/ceedling   ← 实际在这
+```
+
+**根因**：没用 `sudo` 装时，RubyGems 会自动改成**用户安装**，
+落到 `~/.local/share/gem/ruby/<版本>/bin/`（即 `Gem.user_dir`）。
+但 `gem environment gemdir` 仍然报告配置里的**系统**路径 —— 两者不是一个地方。
+照着 `gemdir` 去改 PATH，改的是**错的目录**。
+
+**解法**：用 `Gem.user_dir` 而不是 `gemdir` 推导路径：
+
+```bash
+ruby -e 'print Gem.user_dir'                       # 看真实位置
+echo 'export PATH="'"$(ruby -e 'print Gem.user_dir')"'/bin:$PATH"' >> ~/.bashrc
+```
+
+### 坑 2：死链接 —— `ls` 看得到，敲命令却 `command not found`
+
+中间试过一次错误的软链接（指向上面那个不存在的系统路径）：
+
+```
+$ ls -l /usr/local/bin/ceedling
+lrwxrwxrwx ... /usr/local/bin/ceedling -> /var/lib/gems/3.3.0/bin/ceedling   ← 目标不存在
+$ ceedling version
+ceedling: command not found            ← 不是 "No such file"，是 "command not found"
+```
+
+**关键**：**悬空软链接（dangling symlink）在 bash 里的报错就是 `command not found`** ——
+因为命令查找时会 stat 目标，stat 失败就当这个命令不存在。
+所以"命令找不到"**不等于**"没装"，也不等于"PATH 没配"。
+
+**解法**：`ln -sf`（`-f` 强制覆盖）指到**确认存在的**真实文件：
+
+```bash
+sudo ln -sf "$(ruby -e 'print Gem.user_dir')/bin/ceedling" /usr/local/bin/ceedling
+```
+
+### 排查顺序（下次照这个走，别乱猜）
+
+| 步骤 | 命令 | 判断 |
+|---|---|---|
+| ① 装了吗 | `gem list <名字>` | 有版本号 = 装了 |
+| ② 文件在哪 | `ls -l $(ruby -e 'print Gem.user_dir')/bin/<名字>` | 确认**真实存在** |
+| ③ 链接对不对 | `ls -l /usr/local/bin/<名字>` | 看箭头右边是否存在（悬空会显示成红色/目标缺失） |
+| ④ 找不到是谁的错 | `which <名字>` / `echo $PATH` | 区分"PATH 里没有"和"文件本身是死的" |
+
+### 下个项目怎么避免
+
+> **① 装命令行工具后，第一件事是"用完整路径跑一次"**：
+> `"$(ruby -e 'print Gem.user_dir')/bin/ceedling" version`
+> 能跑 = 装好了，剩下的只是"怎么找到它"的问题 —— 一步就把两类问题分开。
+> **② 改 PATH 前先确认那个目录**里真有你要的可执行文件（`ls` 一下，别照文档抄路径）。
+> **③ 看到 `command not found` 时，别默认是"没装"**：先 `ls -l` 看一眼是不是**死链接**。
+> **④ 用户的 `~/.local/bin` 和 `/usr/local/bin` 都在默认 PATH 里**，把软链接放进去比改 PATH 稳。
