@@ -109,3 +109,15 @@ firmware/README.md
 firmware/template.*
 
 
+
+# 本地 IDE / VS Code
+.vscode/
+
+# Keil 本地文件
+*.uvgui.*
+*.uvopt
+*.uvprojx.before-regen
+*.uvprojx.bsp-ref
+
+# 本地路径备份
+docs/path-backup-*.txt

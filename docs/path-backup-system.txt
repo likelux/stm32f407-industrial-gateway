@@ -1,1 +1,0 @@
-﻿C:\WINDOWS\system32;C:\WINDOWS;C:\WINDOWS\System32\Wbem;C:\WINDOWS\System32\WindowsPowerShell\v1.0\;C:\WINDOWS\System32\OpenSSH\;C:\Program Files (x86)\dotnet\;D:\Windows Kits\10\Windows Performance Toolkit\;D:\Vs code\bin;D:\Vs code\date\mingw64\bin;D:\Vs code\date\cmake-4.2.0-rc4-windows-x86_64\bin;D:\AI\node.js\;D:\GIT\Git\cmd
