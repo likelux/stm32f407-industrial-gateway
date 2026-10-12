@@ -27,16 +27,16 @@ static int can1_hw_prepare (void  )
 
     /*1.使能时钟*/ 
     __HAL_RCC_CAN1_CLK_ENABLE();
-    __HAL_RCC_GPIOD_CLK_ENABLE ();
+    __HAL_RCC_GPIOA_CLK_ENABLE ();
 
     /*2.配置PD0（RX）/PD1（TX）为CAN1为复用功能AF9*/
 
-    gpio.Pin=GPIO_PIN_0 | GPIO_PIN_1;
+    gpio.Pin=GPIO_PIN_11 | GPIO_PIN_12;
     gpio.Mode=GPIO_MODE_AF_PP;
     gpio.Pull=GPIO_PULLUP;
     gpio.Speed=GPIO_SPEED_FREQ_HIGH;
     gpio.Alternate=GPIO_AF9_CAN1;
-    HAL_GPIO_Init(GPIOD,&gpio);
+    HAL_GPIO_Init(GPIOA,&gpio);
 
     rt_kprintf("CAN1 gpio ready : PD0/PD1 as AF9\n");
 
@@ -203,7 +203,7 @@ int can_test_init(void )
     }
     rt_thread_startup(&can_rx_tid);
     /* 回环模式：自己发的帧自己能收到 */
-    rt_uint32_t mode = RT_CAN_MODE_LOOPBACK;
+    rt_uint32_t mode = RT_CAN_MODE_NORMAL;
     ret = rt_device_control(can_dev, RT_CAN_CMD_SET_MODE, (void *)mode);
     /*                                                   ↑ 注意：传【值】不是【地址】 */
     rt_kprintf("set loopback: %d\n", ret);
