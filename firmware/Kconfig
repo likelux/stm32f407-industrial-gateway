@@ -2,7 +2,12 @@ mainmenu "RT-Thread Configuration"
 
 BSP_DIR := .
 
-RTT_DIR := ../../..
+# 2026-10 修正：原值 "../../.." 是按原始 BSP 位置（rt-thread/bsp/stm32/<board>，
+# 上三级到 rt-thread 根）算的。本工程在"方案2 重构"中把 BSP 上移到 gateway/firmware/，
+# 该相对路径失效（../../.. 会指到 D:\ 去）。
+# 注意：这个错误长期不暴露 —— 因为 mk_rtconfig() 只做 .config→rtconfig.h 的逐行文本转换，
+# 根本不解析 Kconfig 树；只有走 menuconfig / kconfiglib 时才会报 "Kconfig not found"。
+RTT_DIR := ../external/rt-thread
 
 PKGS_DIR := packages
 
@@ -18,8 +23,22 @@ config BOARD_STM32F407_ATK_EXPLORER
     default y
 
 source "$(RTT_DIR)/Kconfig"
-osource "$PKGS_DIR/Kconfig"
-rsource "../libraries/Kconfig"
+# 2026-10：引入第三方软件包（本项目手写，不用 pkgs/env 工具）
+#
+# 三个坑，都是实测踩出来的：
+#  1) 不能写 osource "$PKGS_DIR/Kconfig" —— $PKGS_DIR 在这行展开后 kconfiglib
+#     找不到文件，而 osource 会**静默跳过**，导致包永远进不了配置树。
+#     → 用字面路径（按 srtenree，即本目录 firmware/ 解析）。
+#  2) 用 orsource（optional + relative）：相对本文件解析，且包目录不存在时
+#     不报错 —— packages/ 被 .gitignore 排除，别人 clone 后没有它。
+#  3) 不要为它加"聚合 Kconfig"中转文件：那类文件只能放在被忽略的
+#     packages/ 里，无法随仓库走；直接写在这里（本文件是被跟踪的）。
+#
+# 以后新增软件包：照下面这行再加一条。
+orsource "packages/canopennode-rtt/Kconfig"
+# 2026-10 修正：libraries/ 随"方案2 重构"一起移入 firmware/，
+# 原 "../libraries" 指向的是旧位置（gateway/libraries，已不存在）。
+rsource "libraries/Kconfig"
 
 if !RT_USING_NANO
 rsource "board/Kconfig"

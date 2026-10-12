@@ -159,6 +159,10 @@
 #define RT_SERIAL_USING_DMA
 #define RT_SERIAL_RB_BUFSZ 64
 #define RT_USING_CAN
+#define RT_CANMSG_BOX_SZ 16
+#define RT_CANSND_BOX_NUM 1
+#define RT_CANSND_MSG_TIMEOUT 100
+#define RT_CAN_NB_TX_FIFO_SIZE 256
 #define RT_USING_I2C
 #define RT_USING_I2C_BITOPS
 #define RT_USING_PIN
@@ -274,213 +278,134 @@
 /* RT-Thread Utestcases */
 
 /* end of RT-Thread Utestcases */
+#define PKG_USING_CANOPENNODE
+#define PKG_CANOPENNODE_CAN_DEV_NAME "can1"
+#define PKG_CANOPENNODE_CAN_BINDING_COUNT 1
 
-/* RT-Thread online packages */
+/* RT-Thread runtime options */
 
-/* IoT - internet of things */
+/* CAN RX helper thread */
 
+#define PKG_CANOPENNODE_RX_THREAD_STACK_SIZE 2048
+#define PKG_CANOPENNODE_RX_THREAD_PRIORITY 2
+#define PKG_CANOPENNODE_RX_THREAD_TICK 10
+#define PKG_CANOPENNODE_RX_BATCH_SIZE 8
+/* end of CAN RX helper thread */
 
-/* Wi-Fi */
+/* CANopen mainline thread */
 
-/* Marvell WiFi */
+#define PKG_CANOPENNODE_MAIN_THREAD_STACK_SIZE 2048
+#define PKG_CANOPENNODE_MAIN_THREAD_PRIORITY 10
+#define PKG_CANOPENNODE_MAIN_THREAD_TICK 10
+/* end of CANopen mainline thread */
 
-/* end of Marvell WiFi */
+/* CANopen realtime thread */
 
-/* Wiced WiFi */
+#define PKG_CANOPENNODE_RT_THREAD_STACK_SIZE 2048
+#define PKG_CANOPENNODE_RT_THREAD_PRIORITY 3
+#define PKG_CANOPENNODE_RT_THREAD_TICK 10
+#define PKG_CANOPENNODE_TIMER_PERIOD_US 1000
+/* end of CANopen realtime thread */
 
-/* end of Wiced WiFi */
+/* CANopen application runtime */
 
-/* CYW43012 WiFi */
+#define PKG_CANOPENNODE_APP_FIRST_HB_TIME_MS 500
+#define PKG_CANOPENNODE_APP_SDO_SRV_TIMEOUT_MS 1000
+#define PKG_CANOPENNODE_APP_SDO_CLI_TIMEOUT_MS 500
+/* end of CANopen application runtime */
+#define PKG_CANOPENNODE_APP_AUTO_INIT
+#define PKG_CANOPENNODE_AUTO_INIT_NODE_ID 1
+#define PKG_CANOPENNODE_AUTO_INIT_BITRATE_1000
+#define PKG_CANOPENNODE_AUTO_INIT_BITRATE 1000
+/* end of RT-Thread runtime options */
 
-/* end of CYW43012 WiFi */
+/* CANopenNode CO_CONFIG groups */
 
-/* BL808 WiFi */
+/* Common flags */
 
-/* end of BL808 WiFi */
+#define PKG_CANOPENNODE_GLOBAL_OD_DYNAMIC
+/* end of Common flags */
 
-/* CYW43439 WiFi */
+/* CiA 301 NMT and heartbeat */
 
-/* end of CYW43439 WiFi */
-/* end of Wi-Fi */
+#define PKG_CANOPENNODE_USING_HB_CONS
+#define PKG_CANOPENNODE_HB_CONS_CALLBACK_NONE
+/* end of CiA 301 NMT and heartbeat */
 
-/* IoT Cloud */
+/* CiA 301 legacy node guarding */
 
-/* end of IoT Cloud */
-/* end of IoT - internet of things */
+/* Node guarding is legacy and is not covered by demo CI profiles; prefer heartbeat supervision. */
 
-/* security packages */
+/* end of CiA 301 legacy node guarding */
 
-/* end of security packages */
+/* CiA 301 emergency object */
 
-/* language packages */
+#define PKG_CANOPENNODE_EM_PRODUCER
+#define PKG_CANOPENNODE_EM_HISTORY
+#define PKG_CANOPENNODE_EM_ERR_STATUS_BITS_COUNT 80
+#define PKG_CANOPENNODE_ERR_CONDITION_GENERIC_STACK
+#define PKG_CANOPENNODE_ERR_CONDITION_COMMUNICATION_STACK
+#define PKG_CANOPENNODE_ERR_CONDITION_MANUFACTURER_STACK
+/* end of CiA 301 emergency object */
 
-/* JSON: JavaScript Object Notation, a lightweight data-interchange format */
+/* CiA 301 SDO */
 
-/* end of JSON: JavaScript Object Notation, a lightweight data-interchange format */
+/* SDO provides Object Dictionary upload/download for configuration and diagnostics. */
 
-/* XML: Extensible Markup Language */
+/* Most slave devices need SDO server; SDO client is for masters/gateways/tools. */
 
-/* end of XML: Extensible Markup Language */
-/* end of language packages */
+#define PKG_CANOPENNODE_USING_SDO_SERVER
+#define PKG_CANOPENNODE_SDO_SRV_SEGMENTED
+#define PKG_CANOPENNODE_SDO_SRV_BUFFER_SIZE 32
+/* end of CiA 301 SDO */
+#define PKG_CANOPENNODE_USING_TIME
 
-/* multimedia packages */
+/* CiA 301 SYNC and PDO */
 
-/* LVGL: powerful and easy-to-use embedded GUI library */
+/* SYNC provides a network synchronization event; PDO transfers process data. */
 
-/* end of LVGL: powerful and easy-to-use embedded GUI library */
+/* RPDO receives process data; TPDO transmits process data. */
 
-/* u8g2: a monochrome graphic library */
+#define PKG_CANOPENNODE_USING_SYNC
+#define PKG_CANOPENNODE_SYNC_PRODUCER
+#define PKG_CANOPENNODE_USING_PDO
+#define PKG_CANOPENNODE_RPDO
+#define PKG_CANOPENNODE_TPDO
+#define PKG_CANOPENNODE_RPDO_TIMERS
+#define PKG_CANOPENNODE_TPDO_TIMERS
+#define PKG_CANOPENNODE_PDO_SYNC
+#define PKG_CANOPENNODE_PDO_OD_IO_ACCESS
+/* end of CiA 301 SYNC and PDO */
+#define PKG_CANOPENNODE_USING_LEDS
 
-/* end of u8g2: a monochrome graphic library */
-/* end of multimedia packages */
+/* CiA 304 safety-related objects */
 
-/* tools packages */
+/* end of CiA 304 safety-related objects */
 
-/* end of tools packages */
+/* CiA 305 LSS */
 
-/* system packages */
+/* LSS discovers/configures node ID and bitrate during commissioning. */
 
-/* enhanced kernel services */
+/* LSS slave is for configurable devices; LSS master is for tools/gateways/managers. */
 
-/* end of enhanced kernel services */
+#define PKG_CANOPENNODE_USING_LSS_SLAVE
+/* end of CiA 305 LSS */
 
-/* acceleration: Assembly language or algorithmic acceleration packages */
+/* Helper and debug objects */
 
-/* end of acceleration: Assembly language or algorithmic acceleration packages */
+/* FIFO/CRC16 are helpers for optional modules; trace/debug are bring-up aids. */
 
-/* CMSIS: ARM Cortex-M Microcontroller Software Interface Standard */
+/* end of Helper and debug objects */
+/* end of CANopenNode CO_CONFIG groups */
 
-#define PKG_USING_CMSIS_CORE
-#define PKG_USING_CMSIS_CORE_LATEST_VERSION
-/* end of CMSIS: ARM Cortex-M Microcontroller Software Interface Standard */
+/* Object Dictionary */
 
-/* Micrium: Micrium software products porting for RT-Thread */
+#define PKG_CANOPENNODE_USING_DEMO_OD
 
-/* end of Micrium: Micrium software products porting for RT-Thread */
-/* end of system packages */
+/* Optional demo/test modules */
 
-/* peripheral libraries and drivers */
-
-/* HAL & SDK Drivers */
-
-/* STM32 HAL & SDK Drivers */
-
-#define PKG_USING_STM32F4_HAL_DRIVER
-#define PKG_USING_STM32F4_HAL_DRIVER_LATEST_VERSION
-#define PKG_USING_STM32F4_CMSIS_DRIVER
-#define PKG_USING_STM32F4_CMSIS_DRIVER_LATEST_VERSION
-/* end of STM32 HAL & SDK Drivers */
-
-/* Infineon HAL Packages */
-
-/* end of Infineon HAL Packages */
-
-/* Kendryte SDK */
-
-/* end of Kendryte SDK */
-
-/* WCH HAL & SDK Drivers */
-
-/* end of WCH HAL & SDK Drivers */
-
-/* AT32 HAL & SDK Drivers */
-
-/* end of AT32 HAL & SDK Drivers */
-
-/* HC32 DDL Drivers */
-
-/* end of HC32 DDL Drivers */
-
-/* NXP HAL & SDK Drivers */
-
-/* end of NXP HAL & SDK Drivers */
-
-/* NUVOTON Drivers */
-
-/* end of NUVOTON Drivers */
-
-/* GD32 Drivers */
-
-/* end of GD32 Drivers */
-/* end of HAL & SDK Drivers */
-
-/* sensors drivers */
-
-/* end of sensors drivers */
-
-/* touch drivers */
-
-/* end of touch drivers */
-/* end of peripheral libraries and drivers */
-
-/* AI packages */
-
-/* end of AI packages */
-
-/* Signal Processing and Control Algorithm Packages */
-
-/* end of Signal Processing and Control Algorithm Packages */
-
-/* miscellaneous packages */
-
-/* project laboratory */
-
-/* end of project laboratory */
-
-/* samples: kernel and components samples */
-
-/* end of samples: kernel and components samples */
-
-/* entertainment: terminal games and other interesting software packages */
-
-/* end of entertainment: terminal games and other interesting software packages */
-/* end of miscellaneous packages */
-
-/* Arduino libraries */
-
-
-/* Projects and Demos */
-
-/* end of Projects and Demos */
-
-/* Sensors */
-
-/* end of Sensors */
-
-/* Display */
-
-/* end of Display */
-
-/* Timing */
-
-/* end of Timing */
-
-/* Data Processing */
-
-/* end of Data Processing */
-
-/* Data Storage */
-
-/* Communication */
-
-/* end of Communication */
-
-/* Device Control */
-
-/* end of Device Control */
-
-/* Other */
-
-/* end of Other */
-
-/* Signal IO */
-
-/* end of Signal IO */
-
-/* Uncategorized */
-
-/* end of Arduino libraries */
-/* end of RT-Thread online packages */
+/* end of Optional demo/test modules */
+/* end of Object Dictionary */
 #define SOC_FAMILY_STM32
 #define SOC_SERIES_STM32F4
 
@@ -511,5 +436,11 @@
 
 /* end of Board extended module Drivers */
 /* end of Hardware Drivers Config */
+#define PKG_USING_CMSIS_CORE
+#define PKG_USING_CMSIS_CORE_LATEST_VERSION
+#define PKG_USING_STM32F4_CMSIS_DRIVER
+#define PKG_USING_STM32F4_CMSIS_DRIVER_LATEST_VERSION
+#define PKG_USING_STM32F4_HAL_DRIVER
+#define PKG_USING_STM32F4_HAL_DRIVER_LATEST_VERSION
 
 #endif

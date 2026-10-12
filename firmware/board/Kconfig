@@ -624,7 +624,11 @@ menu "On-chip Peripheral Drivers"
     config BSP_USING_FMC
         bool
         default n
- source "$(BSP_DIR)/../libraries/HAL_Drivers/drivers/Kconfig"
+ # 2026-10 修正：原值 "$(BSP_DIR)/../libraries/..." 是按原始 BSP 位置算的
+ # （上游布局里 libraries/ 在 bsp/stm32/ 下，与 <board>/ 同级）。
+ # 本工程"方案2 重构"把 libraries/ 一起移进了 firmware/，故去掉 ".."。
+ # 注：kconfiglib 里 source 的路径是相对 srctree 解析的，BSP_DIR 就是 "."
+ source "$(BSP_DIR)/libraries/HAL_Drivers/drivers/Kconfig"
 
 endmenu
 
