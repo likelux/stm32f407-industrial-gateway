@@ -19,30 +19,7 @@ volatile rt_uint32_t g_rx_frame  = 0 ; //线程读出帧数
 volatile rt_uint32_t g_rx_wakeup = 0 ; //线程唤醒次数
 
 
-/*手动添加CAN1的时钟和引脚，不依赖HAL_CAN_MspInit的钩子*/
 
-static int can1_hw_prepare (void  )
-{
-    GPIO_InitTypeDef gpio={0};
-
-    /*1.使能时钟*/ 
-    __HAL_RCC_CAN1_CLK_ENABLE();
-    __HAL_RCC_GPIOA_CLK_ENABLE ();
-
-    /*2.配置PD0（RX）/PD1（TX）为CAN1为复用功能AF9*/
-
-    gpio.Pin=GPIO_PIN_11 | GPIO_PIN_12;
-    gpio.Mode=GPIO_MODE_AF_PP;
-    gpio.Pull=GPIO_PULLUP;
-    gpio.Speed=GPIO_SPEED_FREQ_HIGH;
-    gpio.Alternate=GPIO_AF9_CAN1;
-    HAL_GPIO_Init(GPIOA,&gpio);
-
-    rt_kprintf("CAN1 gpio ready : PD0/PD1 as AF9\n");
-
-    return RT_EOK;
-
-}
 
 /*can中断回调——在中断上下文被调用*/
 static rt_err_t can_rx_call (rt_device_t dev , rt_size_t size )
@@ -161,7 +138,7 @@ int can_test_init(void )
 
     /*配置can1时钟和引脚*/
     can_stats_reset();
-    can1_hw_prepare();
+    
     /*1.创建信号量，初始值为0，没有数据*/
     can_rx_sem = rt_sem_create("can_rx_sem" ,0 ,RT_IPC_FLAG_FIFO);
     if(can_rx_sem == RT_NULL)
@@ -214,3 +191,68 @@ int can_test_init(void )
     return RT_EOK;
 }
 MSH_CMD_EXPORT(can_test_init,init can event driver) ;
+
+static int canopen_status (int argc ,char **argv )
+{
+    static const char *thr_name [3] = {"co_main" ,"co_rx","co_rt"};
+    rt_thread_t t;
+
+    rt_device_t dev;
+
+    int missing =0;
+    dev = rt_device_find (CAN_DEV_NAME);
+    if(dev == RT_NULL)
+    {
+        rt_kprintf("can1 NOT find !\n");
+        return -RT_ERROR;
+    }
+    rt_kprintf("can1 :found !\n  dev->ref_count :%d \n",dev->ref_count );
+
+    for (int i=0;i<3 ;i++)
+    {
+        t =rt_thread_find ((char *)thr_name[i]);
+        
+        if (t== RT_NULL)
+        {
+            rt_kprintf (" %s missing \n",thr_name [i]);
+            missing++;
+            continue ;
+        }else {
+            rt_kprintf(" %s found  ,stat :%d  , stack :%d \n",thr_name [i],(int )t->sched_thread_ctx.stat,t->stack_size);
+        }
+    }
+    rt_kprintf("CANopenNode: %s\n", (missing == 0) ? "RUNNING" : "NOT RUNNING");
+    return RT_EOK;
+}
+MSH_CMD_EXPORT(canopen_status ,canopen_status ok );
+
+static int net_status (int argc , char **argv )
+{
+    static const char *thr_name [3] ={"tcpip","etx", "erx"};
+    rt_device_t net_dev ;
+    rt_thread_t t;
+
+    int missing = 0,i;
+    net_dev=rt_device_find ("e0");
+    if(net_dev == RT_NULL)
+    {
+        rt_kprintf("e0 NOT found !\n ");
+        return -RT_ERROR;
+    }
+    rt_kprintf("e0 found !\n");
+
+   for(i=0 ;i<3;i++)
+   {
+    t = rt_thread_find ((char *) thr_name[i] );
+    if(t== RT_NULL)
+    {
+        rt_kprintf("%s missing !\n" , thr_name [i]);
+        missing ++;
+        continue ;
+    } 
+    rt_kprintf ("%s found !\n",thr_name[i]);
+   }
+   rt_kprintf ("net %s \n" ,(missing == 0)? "RUNNING " : "NOT RUNNING");
+   return RT_EOK ;
+}
+MSH_CMD_EXPORT (net_status , net_status ok);
