@@ -39,7 +39,7 @@ static void can_frame_process(struct rt_can_msg msg, rt_size_t n)
 
             if(can_stats_get_rx() <= 3)
             {
-                rt_kprintf("RX id :%x  IDE : %d LEN: %d data: 02%x 02%x 02%x 02%x 02%x 02%x 02%x 02%x \n",
+                rt_kprintf("RX id :%x  IDE : %d LEN: %d data: %02x %02x %02x %02x %02x %02x %02x %02x \n",
                 msg.id,msg.ide ,msg.len,
                 msg.data[0],msg.data[1],msg.data[2],msg.data[3],
                 msg.data[4],msg.data[5],msg.data[6],msg.data[7]);
@@ -126,7 +126,7 @@ static int can_burst (int  argc , char **argv)
         can_send ();
     }
 
-    rt_kprintf ("cam_brust done \r\n");
+    rt_kprintf ("can_burst done \r\n");
     return 0;
 }
 MSH_CMD_EXPORT(can_burst , send N can frames in a loop);
