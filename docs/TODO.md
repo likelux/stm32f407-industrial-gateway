@@ -151,7 +151,7 @@
 
 | # | 现象 | 性质 | 什么时候处理 |
 |---|---|---|---|
-| 25 | **从站上电直接进入 Operational**，未等主站 NMT Start。根因是 `CO_app_RTT.c:50` 的 `CO_APP_RTT_NMT_CONTROL` 带了 `CO_NMT_STARTUP_TO_OPERATIONAL`（`0x0100`）。后果：主站来不及用 SDO 下发 PDO 映射/心跳周期，**上电瞬态的无效数据会被当成有效测量值采信**，真实现场可能造成联锁误判 | **协议行为缺陷**（面试可讲） | W4~W5：去掉该位，让节点停在 Pre-operational，由主站发 `NMT Start`（`0x000` / DLC=2 / `01 01`）再进 Operational |
+| 25 | **从站上电直接进入 Operational**，未等主站 NMT Start。根因是 `CO_app_RTT.c:50` 的 `CO_APP_RTT_NMT_CONTROL` 带了 `CO_NMT_STARTUP_TO_OPERATIONAL`（`0x0100`）。后果：主站来不及用 SDO 下发 PDO 映射/心跳周期，**上电瞬态的无效数据会被当成有效测量值采信**，真实现场可能造成联锁误判 | **协议行为缺陷**（面试可讲） | ✅ **2026-10-21 已修**。包被 gitignore 且是独立仓库，所以改动以补丁形式入库：`firmware/patches/canopennode-rtt__no-startup-operational.patch`，由 `scripts/apply-vendor-patches.py` 在包同步后应用（幂等）。**验证**：烧录后 `181h` 不再自动发送，手动发 `0x000 01 01` 后才开始计数 |
 | 26 | **`can_test.c` 与 CANopenNode 抢同一个 `can1`**：CANopenNode 在跑时不能再敲 `can_test_init`（会改回回环模式并抢占设备），因此 #23 的格式修复**无法在硬件上验证** | 资源归属冲突 | 二选一：给 `can_test` 加互斥/编译开关，或把它从产品固件里摘除 |
 | 27 | `can_test.c` 数据打印**固定输出 8 字节**，不按 `msg.len` 截断（`LEN: 2` 时会印出 6 个垃圾字节） | 输出欺骗（历史 E 类） | W7 日志模块统一处理；短期至少按 `msg.len` 循环打印 |
 

@@ -35,6 +35,26 @@ gateway/
 └── .github/workflows/      # CI（W14）
 ```
 
+## 第三方依赖补丁
+
+`firmware/packages/` 被 `.gitignore` 忽略，且每个包是**独立 git 仓库**（不是 submodule）。
+直接改包里的源码，主仓库看不见，换台机器 clone 下来改动就丢了。
+
+所以对第三方包的修改一律以**补丁**形式入库，文件名约定 `<包目录名>__<描述>.patch`：
+
+| 补丁 | 作用 |
+|---|---|
+| `canopennode-rtt__no-startup-operational.patch` | 去掉 `CO_NMT_STARTUP_TO_OPERATIONAL`，让从站上电停在 Pre-operational、等主站 NMT Start 再进 Operational（见 `docs/TODO.md` #25） |
+
+包同步后重新打上：
+
+```cmd
+python scripts\apply-vendor-patches.py          :: 应用全部
+python scripts\apply-vendor-patches.py --check  :: 只检查
+```
+
+脚本幂等：已应用的补丁会被跳过。上游改了同一处导致补丁打不上时，脚本报错退出，需要人工 rebase 后重新导出。
+
 ## 环境要求
 
 | 工具 | 版本 | 状态 |
