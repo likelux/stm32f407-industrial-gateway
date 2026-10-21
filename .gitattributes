@@ -20,6 +20,11 @@
 *.yaml text eol=lf
 *.json text eol=lf
 
+# 补丁文件必须保持 LF：git apply 按行比较上下文，
+# 一旦被转成 CRLF，就和目标文件的行尾对不上，补丁会直接失败。
+*.patch text eol=lf
+*.diff  text eol=lf
+
 # 二进制文件不做行尾转换
 *.bin binary
 *.hex binary
