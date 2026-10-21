@@ -139,8 +139,34 @@
 |---|---|---|---|
 | 21 | 多线程同时 `rt_kprintf` 导致**输出交错**（实测 `wRX id :123 … 0X id :123 IDE22`），日志不可信 | 并发 / 日志设计问题 | **W7**：单独日志线程 + 消息队列（这正是日志模块的正式课题） |
 | 22 | **没插网线却报 `LINK_UP`** —— 物理上不该出现 | 疑似 PHY 状态读取问题（LAN8720A 的 link 位"读一次即清零"，而 `drv_eth.c:415` 只读了一次） | 有网线后：若"LINK_UP 但 ping 不通"，从这条查 |
-| 23 | `can_test.c` 两处输出问题：提示信息 `cam_brust done` 拼错；`"data: 02%x"` 应为 `"%02x"`（现在打印的 `020` 里前两位是字面量 `02`，真实数据是 `00`） | 可读性 / 误导性 | R0 收尾，当场修 |
+| 23 | `can_test.c` 两处输出问题：提示信息 `cam_brust done` 拼错；`"data: 02%x"` 应为 `"%02x"`（现在打印的 `020` 里前两位是字面量 `02`，真实数据是 `00`） | 可读性 / 误导性 | ✅ **2026-10-21 已修**（commit `3c65f49`，Keil 重编 0 Error） |
 | 24 | 静态 IP `192.168.1.30` 不生效 | 配置理解（DHCP 开着时静态地址无效） | **W9** 前关掉 DHCP；同时修正 #1 的技术备注 |
+
+---
+
+## 九、2026-10-21 CANopenNode 上板验证发现
+
+> 背景：CANopenNode 从站在 `INIT_APP_EXPORT` 阶段自动初始化（nodeID=1 / `can1` / 1000 kbit/s），
+> 烧录后 PCAN-View 收到 `0x701 LEN=1 DATA=00`（boot-up），从站确认上线。
+
+| # | 现象 | 性质 | 什么时候处理 |
+|---|---|---|---|
+| 25 | **从站上电直接进入 Operational**，未等主站 NMT Start。根因是 `CO_app_RTT.c:50` 的 `CO_APP_RTT_NMT_CONTROL` 带了 `CO_NMT_STARTUP_TO_OPERATIONAL`（`0x0100`）。后果：主站来不及用 SDO 下发 PDO 映射/心跳周期，**上电瞬态的无效数据会被当成有效测量值采信**，真实现场可能造成联锁误判 | **协议行为缺陷**（面试可讲） | W4~W5：去掉该位，让节点停在 Pre-operational，由主站发 `NMT Start`（`0x000` / DLC=2 / `01 01`）再进 Operational |
+| 26 | **`can_test.c` 与 CANopenNode 抢同一个 `can1`**：CANopenNode 在跑时不能再敲 `can_test_init`（会改回回环模式并抢占设备），因此 #23 的格式修复**无法在硬件上验证** | 资源归属冲突 | 二选一：给 `can_test` 加互斥/编译开关，或把它从产品固件里摘除 |
+| 27 | `can_test.c` 数据打印**固定输出 8 字节**，不按 `msg.len` 截断（`LEN: 2` 时会印出 6 个垃圾字节） | 输出欺骗（历史 E 类） | W7 日志模块统一处理；短期至少按 `msg.len` 循环打印 |
+
+### 本次上板验证证据（2026-10-21）
+
+```
+串口 list device : can1   ref count 1
+串口 ps          : co_rx(pri 2) / co_rt(pri 3) / co_main(pri 10) 三个线程均在
+PCAN-View @1Mbps : 701h 1 00                              <- boot-up
+                   181h 8 00 00 00 00 00 00 00 00  999.9ms <- TPDO1（0x1800.5 event timer = 0x03E8 = 1000ms）
+                   081h 8 00 00 00 14 00 00 00 00         <- EMCY，错误码 0x0000 = 无故障
+```
+
+> ⚠️ **`RT_USING_ULOG` 与 `PKG_CANOPENNODE_USING_DEBUG` 均未开启**，`CO_RTT_LOG_*` 展开为 `do {} while (0)`，
+> **串口不会有任何 CANopenNode 输出**。判断它是否真的跑起来，只能看 `ps` 里的 `co_rx` / `co_main` / `co_rt`。
 
 ---
 
