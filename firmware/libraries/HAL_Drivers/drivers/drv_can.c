@@ -167,9 +167,28 @@ static rt_err_t _can_config(struct rt_can_device *can, struct can_configure *cfg
     drv_can->CanHandle.Init.TimeSeg1 = BAUD_DATA(BS1, baud_index);
     drv_can->CanHandle.Init.TimeSeg2 = BAUD_DATA(BS2, baud_index);
     drv_can->CanHandle.Init.Prescaler = BAUD_DATA(RRESCL, baud_index);
+
+    /* ===== 手动配置 CAN1 GPIO/时钟，绕开 HAL_CAN_MspInit 弱符号问题 ===== */
+#ifdef BSP_USING_CAN1
+if (drv_can->CanHandle.Instance == CAN1)
+{
+    GPIO_InitTypeDef gpio = {0};
+    __HAL_RCC_CAN1_CLK_ENABLE();
+    __HAL_RCC_GPIOA_CLK_ENABLE();
+    gpio.Pin       = GPIO_PIN_11 | GPIO_PIN_12;
+    gpio.Mode      = GPIO_MODE_AF_PP;
+    gpio.Pull      = GPIO_PULLUP;
+    gpio.Speed     = GPIO_SPEED_FREQ_VERY_HIGH;
+    gpio.Alternate = GPIO_AF9_CAN1;
+    HAL_GPIO_Init(GPIOA, &gpio);
+}
+#endif
+/* ================================================================= */
+
     /* init can */
     if (HAL_CAN_Init(&drv_can->CanHandle) != HAL_OK)
     {
+
         return -RT_ERROR;
     }
 
