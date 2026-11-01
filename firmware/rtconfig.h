@@ -323,6 +323,7 @@
 
 /* Common flags */
 
+#define PKG_CANOPENNODE_GLOBAL_RT_CALLBACK_PRE
 #define PKG_CANOPENNODE_GLOBAL_OD_DYNAMIC
 /* end of Common flags */
 

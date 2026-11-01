@@ -1,0 +1,13 @@
+diff --git a/examples/demo_device/OD.h b/examples/demo_device/OD.h
+index 583c294..4cd3b80 100644
+--- a/examples/demo_device/OD.h
++++ b/examples/demo_device/OD.h
+@@ -59,7 +59,7 @@
+ #define OD_CNT_ARR_1016 8
+ #define OD_CNT_ARR_13FF 2
+ 
+-
++#include "301/CO_ODinterface.h"
+ /*******************************************************************************
+     OD data declaration of all groups
+ *******************************************************************************/

@@ -1642,6 +1642,13 @@
               <FilePath>applications\logic\can_stats.c</FilePath>
             </File>
           </Files>
+          <Files>
+            <File>
+              <FileName>gateway_fsm.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>applications\logic\gateway_fsm.c</FilePath>
+            </File>
+          </Files>
         </Group>
         <Group>
           <GroupName>lwIP</GroupName>

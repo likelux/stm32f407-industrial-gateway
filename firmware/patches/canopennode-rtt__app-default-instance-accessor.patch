@@ -1,0 +1,41 @@
+diff --git a/port/rtthread/CO_app_RTT.c b/port/rtthread/CO_app_RTT.c
+index 4a4cb83..00c46eb 100644
+--- a/port/rtthread/CO_app_RTT.c
++++ b/port/rtthread/CO_app_RTT.c
+@@ -1298,6 +1298,11 @@ cleanup:
+ #if defined(PKG_CANOPENNODE_APP_AUTO_INIT)
+ static CANopenNodeRTT co_app_rtt_default;
+ 
++CANopenNodeRTT *canopen_app_rtt_default(void)
++{
++    return &co_app_rtt_default;
++}
++
+ /**
+  * @brief Automatically initialize the default CANopenNode RT-Thread application instance.
+  *
+diff --git a/port/rtthread/CO_app_RTT.h b/port/rtthread/CO_app_RTT.h
+index 554ad28..d7c34e0 100644
+--- a/port/rtthread/CO_app_RTT.h
++++ b/port/rtthread/CO_app_RTT.h
+@@ -199,6 +199,20 @@ struct CANopenNodeRTT {
+  */
+ rt_err_t canopen_app_rtt_init(CANopenNodeRTT *app, const char *canName, uint8_t nodeID, uint16_t bitrate);
+ 
++/**
++ * @brief Get the single auto-initialized CANopenNode RT-Thread instance.
++ *
++ * The package owns exactly one default instance created by co_app_rtt_auto_init()
++ * (PKG_CANOPENNODE_APP_AUTO_INIT). Application modules that need to observe the
++ * protocol stack - e.g. register CO_RPDO_initCallbackPre() or read
++ * CO_NMT_getInternalState() - must use this accessor instead of reaching into the
++ * port's file-scope instance.
++ *
++ * @return Pointer to the default instance, or NULL when
++ *         PKG_CANOPENNODE_APP_AUTO_INIT is not enabled.
++ */
++CANopenNodeRTT *canopen_app_rtt_default(void);
++
+ #ifdef __cplusplus
+ }
+ #endif /* __cplusplus */

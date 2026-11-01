@@ -1,14 +1,13 @@
 diff --git a/port/rtthread/CO_app_RTT.c b/port/rtthread/CO_app_RTT.c
-index 4a4cb83..328844b 100644
+index 4a4cb83..00c46eb 100644
 --- a/port/rtthread/CO_app_RTT.c
 +++ b/port/rtthread/CO_app_RTT.c
-@@ -47,8 +47,7 @@
+@@ -47,7 +47,7 @@
  #include <stdint.h>
  #include <string.h>
  
 -#define CO_APP_RTT_NMT_CONTROL          (CO_NMT_STARTUP_TO_OPERATIONAL \
--                                       | CO_NMT_ERR_ON_ERR_REG \
 +#define CO_APP_RTT_NMT_CONTROL          (CO_NMT_ERR_ON_ERR_REG \
+                                        | CO_NMT_ERR_ON_ERR_REG \
                                         | CO_ERR_REG_GENERIC_ERR \
                                         | CO_ERR_REG_COMMUNICATION)
- 
