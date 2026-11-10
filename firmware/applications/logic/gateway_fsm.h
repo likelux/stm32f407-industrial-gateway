@@ -5,6 +5,13 @@
 #include <CO_app_RTT.h>
 #include <CO_PDO.h>
 #include <OD.h>
+
+/*链路状态*/
+typedef enum {
+    FSM_LINK_WAIT ,
+    FSM_LINK_OK,
+    FSM_LINK_FAULT
+}fsm_link_t ;
 /*状态机状态*/
 typedef enum{
     FSM_IDLE =0 ,

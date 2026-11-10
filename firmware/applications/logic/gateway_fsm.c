@@ -1,4 +1,5 @@
 #include "gateway_fsm.h"
+#include <rtdevice.h>       /* rt_device_find / RT_CAN_CMD_GET_STATUS：只有本文件用 */
 
 #define FSM_THREAD_STACK    2048
 #define FSM_THREAD_PRIORITY 11
@@ -6,6 +7,8 @@
 
 static volatile fsm_state_t g_state = FSM_IDLE;
 static          fsm_state_t g_prve_state  = FSM_STATE_MAX;
+static          fsm_link_t g_prve_link = FSM_LINK_WAIT;
+
 static struct rt_event g_fsm_event ;
 static rt_uint32_t r_quiet = 0;
 
@@ -13,55 +16,125 @@ static rt_bool_t g_nmt_was_op = RT_FALSE ;
 static rt_uint8_t g_rec_count = 0;
 static rt_uint32_t t_rec ;
 
+static volatile rt_uint32_t g_evt_post = 0;
+static volatile rt_uint32_t g_evt_recv = 0;
+static volatile rt_uint32_t g_evt_used = 0;
+static volatile rt_uint32_t g_evt_drop = 0;
+static volatile rt_uint32_t g_rcv_base = 0;
+
+
 #define RECOVER_MAX   3u 
-#define LINK_ERR_MASK (CO_CAN_ERRTX_BUS_OFF | CO_CAN_ERRTX_OVERFLOW )
+/* 只有"真的断了"才算故障：bus-off 与收发溢出。
+ * warning / passive 是降级但仍能通信，不计入 FAULT。
+ * 注意 RX_OVERFLOW（0x0800）必须在内 —— 网关以收为主，漏了它就漏了主要失效模式。 */
+#define LINK_ERR_MASK (CO_CAN_ERRTX_BUS_OFF | CO_CAN_ERRTX_OVERFLOW | CO_CAN_ERRRX_OVERFLOW )
 
 /********************************************************************************* */
-static rt_uint16_t fsm_can_err (void )
+
+static rt_uint32_t fsm_drv_rcv(void)
+{
+    struct rt_can_status st ;
+    rt_device_t dev = rt_device_find ("can1");
+
+    if(dev ==RT_NULL)
+    {
+        return 0;
+    }
+    if(rt_device_control(dev, RT_CAN_CMD_GET_STATUS ,&st) != RT_EOK)
+    {
+        return 0;
+    }
+    return st.rcvpkg;
+ }
+
+ static rt_uint32_t fsm_drv_delta(void )
+ {
+    rt_uint32_t now = fsm_drv_rcv();
+    if(now < g_rcv_base)
+    {
+        g_rcv_base = now ;
+    }
+    return now - g_rcv_base ;
+ }
+
+/********************************************************************************* */
+static rt_bool_t fsm_stack_ready (void)
+{
+    CANopenNodeRTT *app = canopen_app_rtt_default();
+    if(app == RT_NULL || app->canOpenStack == RT_NULL )
+    {
+        return RT_FALSE ;
+    }
+    return RT_TRUE;
+}
+
+/********************************************************************************* */
+
+/* 返回 CANerrorStatus 位图；0xFFFF = 哨兵"栈不在，读不到"。
+ * 只取一次指针并校验同一个指针，避免"先判 ready 再取指针"撞上
+ * 0x82（Reset Communication）重建栈的窗口。真正的并发保护见 W7-2。 */
+static rt_uint16_t fsm_can_err (void)
 {
     CANopenNodeRTT *app =canopen_app_rtt_default();
+
     if(app == RT_NULL || app->canOpenStack == RT_NULL )
     {
         return 0xFFFF;
     }
-    return app->canOpenStack->CANmodule->CANerrorStatus ;
+    return app->canOpenStack->CANmodule->CANerrorStatus;
+}
+
+static rt_bool_t fsm_nmt_is_op(void )
+{
+    CANopenNodeRTT *app = canopen_app_rtt_default ();
+    if(app == RT_NULL || app->canOpenStack == RT_NULL )
+    {
+        return RT_FALSE ;
+    }
+    return CO_NMT_getInternalState(app->canOpenStack->NMT ) == CO_NMT_OPERATIONAL;
 }
 
 /********************************************************************************* */
-static rt_bool_t fsm_nmt_is_op (void )
+static fsm_link_t fsm_link_judge (void)
 {
-    CANopenNodeRTT *app =canopen_app_rtt_default();
-    if(app == RT_NULL || app->canOpenStack == RT_NULL ) 
-    {
-        return RT_FALSE;
-    }
-    return CO_NMT_getInternalState(app->canOpenStack->NMT) == CO_NMT_OPERATIONAL;
-}
+    rt_uint16_t err = fsm_can_err();
 
+    if(err == 0xFFFF)
+    {
+        return FSM_LINK_WAIT;            /* 栈不在：既不算正常也不算故障 */
+    }
+    if(err & LINK_ERR_MASK)
+    {
+        return FSM_LINK_FAULT ;
+    }
+    if(!fsm_nmt_is_op())
+    {
+        return g_nmt_was_op ? FSM_LINK_FAULT : FSM_LINK_WAIT ;
+    }
+    return FSM_LINK_OK ;
+}
 /********************************************************************************* */
-
-static rt_bool_t fsm_link_ok (void )
+static rt_bool_t fsm_link_ok (void)
 {
-
-    rt_bool_t link_ok = (fsm_can_err() == 0) && fsm_nmt_is_op() ;
-    return link_ok;
+    return (fsm_link_judge() == FSM_LINK_OK ) ? RT_TRUE : RT_FALSE ;
 }
-
 /********************************************************************************* */
-
-static rt_bool_t fsm_link_fault (void)
+static rt_bool_t fsm_link_fault (void )
 {
-    uint16_t err = fsm_can_err();
-    if(err != 0)
-    {
-        return RT_TRUE ;
-    }
-    if(g_nmt_was_op && !fsm_nmt_is_op ())
-    {
-        return RT_TRUE ;
-    }
-    return RT_FALSE ;
+    return (fsm_link_judge () == FSM_LINK_FAULT ) ? RT_TRUE : RT_FALSE ;
 }
+/********************************************************************************* */
+static const char * fsm_link_to_name (fsm_link_t m)
+{
+    switch (m)
+    {
+        case FSM_LINK_OK :              return "OK";
+        case FSM_LINK_FAULT :           return "FAULT";
+        case FSM_LINK_WAIT :            return "WAIT";
+        default :                       return "UNKNOWN";
+    }
+}
+
 
 /********************************************************************************* */
 static const char *gateway_fsm_to_name(fsm_state_t s)
@@ -84,19 +157,26 @@ static void fsm_rpdo_rx_cb(void *object)
 }
 
 /********************************************************************************* */
-static rt_bool_t g_hooked = RT_FALSE ;
 
 static void fsm_canopen_hook (void )
 {
     CANopenNodeRTT *app =canopen_app_rtt_default();
+    void (*old)(void* );
 
-    if(g_hooked || app == RT_NULL || app->canOpenStack == RT_NULL)
+    if(app == RT_NULL || app->canOpenStack == RT_NULL)
     {
         return ;
     }
+    old = app->canOpenStack->RPDO->pFunctSignalPre;
     CO_RPDO_initCallbackPre(app->canOpenStack->RPDO, RT_NULL ,fsm_rpdo_rx_cb);
-    g_hooked =RT_TRUE ;
-    rt_kprintf("[fsm] RPDO rx hook installed !\n");
+    
+    
+    if(old != fsm_rpdo_rx_cb)
+    {
+        rt_kprintf("[fsm] RPDO rx hook installed !\n");
+    }
+
+    
 }
 
 /********************************************************************************* */
@@ -120,6 +200,11 @@ const char *gateway_fsm_state_name (void )
     rt_uint32_t evt = 0;
     rt_err_t ret ;
     ret = rt_event_recv (&g_fsm_event , 0xFFFFFFFF ,RT_EVENT_FLAG_OR | RT_EVENT_FLAG_CLEAR ,RT_WAITING_NO,&evt);
+    if(evt & (1u << FSM_EV_FRAME_IN))
+    {
+        g_evt_recv++;
+    }
+
     if(g_nmt_was_op)
     {
         switch (g_state )
@@ -128,6 +213,7 @@ const char *gateway_fsm_state_name (void )
                 if(evt & (1u << FSM_EV_FRAME_IN))
                 {
                     g_state  = FSM_COLLECTING ;
+                    g_evt_used++;
                     r_quiet =rt_tick_get ();
                 }      
                  break;
@@ -135,6 +221,7 @@ const char *gateway_fsm_state_name (void )
             case FSM_COLLECTING :    OD_RAM.x2100_status_value = OD_RAM.x2200_control_value;
                 if(evt & (1u <<FSM_EV_FRAME_IN))
                 {
+                    g_evt_used++;
                     r_quiet = rt_tick_get ();
                 }
                 break;
@@ -147,9 +234,18 @@ const char *gateway_fsm_state_name (void )
                         }else {
                             rt_kprintf("[fsm] recover lack (%u / %u),power-cycle needed !\n",g_rec_count , RECOVER_MAX);
                         }
+                        if(evt & (1u <<FSM_EV_FRAME_IN))
+                        {
+                            g_evt_drop++;
+                        }
                        break;
             case FSM_RECOVERING : if(fsm_link_ok() && rt_tick_get ()- t_rec > 2000 )  {g_rec_count =0;   g_state = FSM_IDLE ;      }
                                     else if(!fsm_link_ok ()&& rt_tick_get() -t_rec > 5000)  {g_state = FSM_FAULT ;}
+
+                                    if(evt & (1u <<FSM_EV_FRAME_IN))
+                                    {
+                                        g_evt_drop++;
+                                    }
                         break;
             default :                   g_state = FSM_IDLE; 
                                     break;
@@ -167,13 +263,23 @@ const char *gateway_fsm_state_name (void )
     rt_uint32_t now = rt_tick_get();
 
     if(fsm_nmt_is_op() )   g_nmt_was_op = RT_TRUE ;
+     else if(evt & (1u <<FSM_EV_FRAME_IN)) g_evt_drop++;
 
-    if(g_state != FSM_RECOVERING &&fsm_link_fault())  g_state = FSM_FAULT ;
+    if(g_state != FSM_RECOVERING &&fsm_link_fault())  
+    {
+        g_state = FSM_FAULT ;
+    }
 
     
     if (g_state == FSM_COLLECTING && now - r_quiet > 4000)
     {
         g_state = FSM_IDLE ;
+    }
+    fsm_link_t g_link = fsm_link_judge ();
+    if(g_link !=g_prve_link )
+    {
+       rt_kprintf ("FSM_LINK_T from %s to %s !\n",fsm_link_to_name (g_prve_link),fsm_link_to_name (g_link)); 
+       g_prve_link = g_link ;
     }
     
 
@@ -182,6 +288,10 @@ const char *gateway_fsm_state_name (void )
 /********************************************************************************* */
 void gateway_fsm_post (fsm_event_t ev)
 {
+    if(ev == FSM_EV_FRAME_IN)
+    {
+        g_evt_post++; 
+    }
     rt_event_send(&g_fsm_event, 1u << ev);
 }
 
@@ -236,9 +346,23 @@ static int fsm(int argc ,char **argv)
     (void ) argc;
     (void ) argv;
 
+    fsm_link_t link = fsm_link_judge ();
     rt_kprintf("state :%s (%d)\n", gateway_fsm_to_name(g_state),(int) g_state);
     rt_kprintf("prve state : %s\n" , gateway_fsm_to_name (g_prve_state));
     rt_kprintf("now tick : %d \n" , rt_tick_get ());
+
+    rt_kprintf("link : %s  , stack_ready : %d  , can_err : 0x%04X  , nmt_op : %d\n",
+               fsm_link_to_name (link ),
+               (int )fsm_stack_ready (),
+               (unsigned int )fsm_can_err (),
+               (int )fsm_nmt_is_op ());
+
+        rt_kprintf("[fsm] evt: drv=%u post=%u recv=%u used=%u drop=%u\n",
+               (unsigned int)fsm_drv_delta(),
+               (unsigned int)g_evt_post,
+               (unsigned int)g_evt_recv,
+               (unsigned int)g_evt_used,
+               (unsigned int)g_evt_drop);
 
     return 0;
 }
@@ -266,3 +390,19 @@ static int fsm_reset (int argc ,char** argv )
     return 0;
 }
 MSH_CMD_EXPORT (fsm_reset , trigger fsm reset event );
+
+static int fsm_clr (int argc ,char **argv )
+{
+    (void ) argc;
+    (void ) argv;
+
+    g_rcv_base = fsm_drv_rcv ();      /* 门① 只能用基线对齐 */
+    g_evt_post = 0;
+    g_evt_recv = 0;
+    g_evt_used = 0;
+    g_evt_drop = 0;
+
+    rt_kprintf("[fsm] counters cleared\n");
+    return 0;
+}
+MSH_CMD_EXPORT (fsm_clr , clear fsm observability counters );
