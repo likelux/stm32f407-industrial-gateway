@@ -110,14 +110,17 @@ firmware/template.*
 
 
 
-# ╠╬╣ь IDE / VS Code
+# О©╫О©╫О©╫О©╫ IDE / VS Code
 .vscode/
 
-# Keil ╠╬╣ьнд╪Ч
+# Keil О©╫О©╫О©╫О©╫О©╫д╪О©╫
 *.uvgui.*
 *.uvopt
 *.uvprojx.before-regen
 *.uvprojx.bsp-ref
 
-# ╠╬╣ьб╥╬╤╠╦╥щ
+# О©╫О©╫О©╫О©╫б╥О©╫О©╫О©╫О©╫О©╫О©╫
 docs/path-backup-*.txt
+
+# Keil Ф·└Е╩╨Ф≈╔Е©≈О╪┬Г■÷Ф┬░Г┴╘О╪┴
+firmware/debug.log
