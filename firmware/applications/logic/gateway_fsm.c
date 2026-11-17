@@ -9,6 +9,10 @@ static volatile fsm_state_t g_state = FSM_IDLE;
 static          fsm_state_t g_prve_state  = FSM_STATE_MAX;
 static          fsm_link_t g_prve_link = FSM_LINK_WAIT;
 
+static rt_uint32_t t_link_ok;
+static rt_bool_t link_ok_seen;
+static  volatile rt_bool_t s_pending_frame;
+
 static struct rt_event g_fsm_event ;
 static rt_uint32_t r_quiet = 0;
 
@@ -209,7 +213,7 @@ const char *gateway_fsm_state_name (void )
     {
         switch (g_state )
         {
-            case FSM_IDLE :  
+            case FSM_IDLE :  OD_RAM.x2100_status_value = 0 ;
                 if(evt & (1u << FSM_EV_FRAME_IN))
                 {
                     g_state  = FSM_COLLECTING ;
@@ -219,6 +223,7 @@ const char *gateway_fsm_state_name (void )
                  break;
 
             case FSM_COLLECTING :    OD_RAM.x2100_status_value = OD_RAM.x2200_control_value;
+                                    
                 if(evt & (1u <<FSM_EV_FRAME_IN))
                 {
                     g_evt_used++;
@@ -236,14 +241,20 @@ const char *gateway_fsm_state_name (void )
                         }
                         if(evt & (1u <<FSM_EV_FRAME_IN))
                         {
+                            s_pending_frame = RT_TRUE ;
                             g_evt_drop++;
                         }
                        break;
-            case FSM_RECOVERING : if(fsm_link_ok() && rt_tick_get ()- t_rec > 2000 )  {g_rec_count =0;   g_state = FSM_IDLE ;      }
+            case FSM_RECOVERING : if(fsm_link_ok() && rt_tick_get ()- t_rec > 2000 )  {
+                                    g_rec_count =0;
+                                    if(s_pending_frame){g_state = FSM_COLLECTING ; r_quiet = rt_tick_get ();}
+                                    else                 {g_state = FSM_IDLE ;  }
+                                    }
                                     else if(!fsm_link_ok ()&& rt_tick_get() -t_rec > 5000)  {g_state = FSM_FAULT ;}
 
                                     if(evt & (1u <<FSM_EV_FRAME_IN))
                                     {
+                                        s_pending_frame = RT_TRUE ;
                                         g_evt_drop++;
                                     }
                         break;
@@ -263,13 +274,32 @@ const char *gateway_fsm_state_name (void )
     rt_uint32_t now = rt_tick_get();
 
     if(fsm_nmt_is_op() )   g_nmt_was_op = RT_TRUE ;
-     else if(evt & (1u <<FSM_EV_FRAME_IN)) g_evt_drop++;
+     else if(evt & (1u <<FSM_EV_FRAME_IN) && !g_nmt_was_op) g_evt_drop++;
+
+    if(fsm_link_ok())
+    {
+        if(!link_ok_seen)
+        {
+            link_ok_seen = RT_TRUE ;
+            t_link_ok = now ;
+        }
+    }
+    else {
+        link_ok_seen =RT_FALSE;
+    }
 
     if(g_state != FSM_RECOVERING &&fsm_link_fault())  
     {
         g_state = FSM_FAULT ;
     }
+    if(g_state == FSM_FAULT && link_ok_seen && now-t_link_ok >3000)
+    {
+        g_rec_count =0;
+        if(s_pending_frame ) {g_state = FSM_COLLECTING ;r_quiet = now ;}
+        else                 {g_state = FSM_IDLE ;}
+        rt_kprintf("[fsm] auto recover -> %s!\n" , gateway_fsm_to_name (g_state ));
 
+    }
     
     if (g_state == FSM_COLLECTING && now - r_quiet > 4000)
     {
@@ -281,7 +311,10 @@ const char *gateway_fsm_state_name (void )
        rt_kprintf ("FSM_LINK_T from %s to %s !\n",fsm_link_to_name (g_prve_link),fsm_link_to_name (g_link)); 
        g_prve_link = g_link ;
     }
-    
+    if(g_state != FSM_FAULT && g_state != FSM_RECOVERING )
+    {
+        s_pending_frame = RT_FALSE;
+    }
 
 } 
 
@@ -363,6 +396,7 @@ static int fsm(int argc ,char **argv)
                (unsigned int)g_evt_recv,
                (unsigned int)g_evt_used,
                (unsigned int)g_evt_drop);
+    rt_kprintf("od : x2200 = 0x%08x  x2100 = 0x %08x \n", (unsigned int)OD_RAM.x2200_control_value ,(unsigned int)OD_RAM.x2100_status_value);
 
     return 0;
 }
