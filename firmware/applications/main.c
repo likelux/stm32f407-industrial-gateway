@@ -17,6 +17,9 @@
 #include <rtdevice.h>
 #endif /* RT_USING_NANO */
 
+#include "w7_log.h"
+//#include "test.h"
+
 /* defined the LED0 pin: PF9 */
 #define LED0_PIN    GET_PIN(F, 9)
 #define KEY0_PIN    GET_PIN(E, 4)
@@ -46,7 +49,7 @@ static void my_thread_entry(void *param)
 int main(void)
 {
     rt_thread_t tid;
-
+    //test_init();
     /* set LED0 pin mode to output */
     rt_pin_mode (LED0_PIN ,PIN_MODE_OUTPUT);
 		rt_pin_mode (KEY0_PIN ,PIN_MODE_INPUT_PULLUP);

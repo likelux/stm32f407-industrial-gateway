@@ -1,5 +1,6 @@
 #include "gateway_fsm.h"
 #include <rtdevice.h>       /* rt_device_find / RT_CAN_CMD_GET_STATUS：只有本文件用 */
+#include "w7_log.h"
 
 #define FSM_THREAD_STACK    2048
 #define FSM_THREAD_PRIORITY 11
@@ -26,6 +27,8 @@ static volatile rt_uint32_t g_evt_used = 0;
 static volatile rt_uint32_t g_evt_drop = 0;
 static volatile rt_uint32_t g_rcv_base = 0;
 
+static volatile rt_uint32_t g_fsm_rounds = 0;
+static rt_uint8_t s_last_rxerr = 0xFF ;
 
 #define RECOVER_MAX   3u 
 /* 只有"真的断了"才算故障：bus-off 与收发溢出。
@@ -209,6 +212,17 @@ const char *gateway_fsm_state_name (void )
         g_evt_recv++;
     }
 
+    CANopenNodeRTT * app = canopen_app_rtt_default ();
+    if(app !=RT_NULL &&app->canOpenStack != RT_NULL )
+    {
+        rt_uint8_t e = app->canOpenStack->RPDO->receiveError ;
+        if((e == 1 || e == 12 || e == 13 ) && e != s_last_rxerr )
+        {
+            log_put(LOG_LEVEL_WRN ," RX err = %u \n",(unsigned) e) ;
+        }
+        s_last_rxerr = e ;
+    }
+
     if(g_nmt_was_op)
     {
         switch (g_state )
@@ -219,6 +233,7 @@ const char *gateway_fsm_state_name (void )
                     g_state  = FSM_COLLECTING ;
                     g_evt_used++;
                     r_quiet =rt_tick_get ();
+                    log_put(LOG_LEVEL_INF , "RX ok st = IDLE ");
                 }      
                  break;
 
@@ -243,6 +258,8 @@ const char *gateway_fsm_state_name (void )
                         {
                             s_pending_frame = RT_TRUE ;
                             g_evt_drop++;
+                            log_put(LOG_LEVEL_WRN , "RX drop st = FAULT ");
+
                         }
                        break;
             case FSM_RECOVERING : if(fsm_link_ok() && rt_tick_get ()- t_rec > 2000 )  {
@@ -256,6 +273,8 @@ const char *gateway_fsm_state_name (void )
                                     {
                                         s_pending_frame = RT_TRUE ;
                                         g_evt_drop++;
+                                        log_put(LOG_LEVEL_WRN , "RX drop st = RECOVER ");
+
                                     }
                         break;
             default :                   g_state = FSM_IDLE; 
@@ -273,8 +292,7 @@ const char *gateway_fsm_state_name (void )
     
     rt_uint32_t now = rt_tick_get();
 
-    if(fsm_nmt_is_op() )   g_nmt_was_op = RT_TRUE ;
-     else if(evt & (1u <<FSM_EV_FRAME_IN) && !g_nmt_was_op) g_evt_drop++;
+    if(evt & (1u <<FSM_EV_FRAME_IN) && !g_nmt_was_op) g_evt_drop++;
 
     if(fsm_link_ok())
     {
@@ -348,7 +366,20 @@ static void gateway_fsm_entry (void *parameter)
 
     while(1)
     {
+        g_fsm_rounds++;
         gateway_fsm_process ();
+        static rt_uint32_t sum = 0, cnt = 0, last = 0;
+
+        
+rt_uint32_t now = rt_tick_get();
+			if (last == 0) last = now;
+sum += now - last;
+last = now;
+if (++cnt >= 100)
+{
+    sum = 0; cnt = 0;
+}
+
         rt_thread_mdelay(1);
     }
 }
@@ -440,3 +471,35 @@ static int fsm_clr (int argc ,char **argv )
     return 0;
 }
 MSH_CMD_EXPORT (fsm_clr , clear fsm observability counters );
+
+static int fsm_rate(int argc ,char** argv )
+{
+    (void ) argc ;
+    (void ) argv ;
+
+    rt_kprintf("rounds = %u ,tick = %u \n",
+                (unsigned int) g_fsm_rounds,
+            (unsigned int ) rt_tick_get());
+    return 0;
+}
+MSH_CMD_EXPORT (fsm_rate ,show fsm rounds and tick);
+static int fsm_bench(int argc, char **argv)
+{
+    rt_uint32_t r0, t0, r1, t1;
+    int i;
+    (void)argc; (void)argv;
+
+    r0 = g_fsm_rounds; t0 = rt_tick_get();
+    rt_thread_mdelay(2000);
+    r1 = g_fsm_rounds; t1 = rt_tick_get();
+
+    for (i = 0; i < 3; i++)   /* 打 3 次，防止被日志劈掉看不见 */
+    {
+        rt_kprintf("\r\n[BENCH] rounds=%u tick=%u per=%uus\r\n",
+                   (unsigned)(r1 - r0), (unsigned)(t1 - t0),
+                   (unsigned)(((t1 - t0) * 1000u) / ((r1 - r0) + 1u)));
+        rt_thread_mdelay(100);
+    }
+    return 0;
+}
+MSH_CMD_EXPORT(fsm_bench, measure fsm loop rate);
