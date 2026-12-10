@@ -32,7 +32,7 @@
 
 | # | 待办 | 为什么需要 | 怎么查 |
 |---|---|---|---|
-| 5 | **SPI Flash 型号** | 决定 W7~W8 日志分区的驱动配置 | 看板上 8 脚小芯片丝印（`W25Qxx`） |
+| 5 | **SPI Flash 型号** | ✅ **已确认：W25Q128（16 MB / 4KB 扇区 / 256B 页）**，见 `board-facts.md`；驱动已打通（SFUD 识别 + 读写 + 掉电保持） | — |
 | 6 | **NAND Flash 型号** | 决定 W7~W8 坏块管理与分区方案 | 看板上 TSOP48 大芯片丝印 |
 | 7 | **以太网 PHY 型号** | 已按 Kconfig 配置为 `LAN8720A`，需实机核对 | 看 RJ45 网口旁的方形芯片丝印 |
 | 8 | **CAN 收发器型号** | 决定 CAN 电平与接线方式（W3~W5 要用） | 看板上 CAN 附近的 8 脚芯片（常见 TJA1050 / SN65HVD230） |
@@ -48,7 +48,7 @@
 | # | 外设 | 当前 | 需要的配置 | 关联阶段 |
 |---|---|---|---|---|
 | 10 | **CAN** | ✅ 已启用（`RT_USING_CAN` + `BSP_USING_CAN` + `BSP_USING_CAN1` + `can_config.c` 的 `HAL_CAN_MspInit`）；回环收发已验证 | ~~缺 HAL 模块使能与 GPIO 配置~~（已补）；**尚未接真实总线**（需 USB-CAN 分析仪或第二节点） | W3~W5 |
-| 11 | **SPI Flash / NAND** | ❌ 未启用 | `BSP_USING_SPI` + `BSP_USING_SPI_FLASH`、`BSP_USING_FS` 等 | W7~W8 |
+| 11 | **SPI Flash / NAND** | 🔶 **SPI NOR 已启用**（`BSP_USING_SPI_FLASH` + SFUD，W25Q128 可读可写、掉电保持已验证）；NAND 与文件系统仍未启用（当前方案不需要） | NAND 需坏块管理，暂缓 | W8 |
 | 12 | **LCD** | ❌ 未启用 | `BSP_USING_ONBOARD_LCD` + `BSP_USING_LVGL`（建议压到 6h 以内，求职性价比低） | W11 |
 | 13 | **RTC** | ❌ 未启用 | `BSP_USING_ONCHIP_RTC`（掉电后时间戳用） | W7~W8 可选 |
 | 14 | **以太网（补回后）** | ✅ 配置已恢复（`BSP_USING_ETH` + `PHY_USING_LAN8720A` + `BSP_ETH_LEGACY_MODULE_ENABLED`），Keil `ETH` 分组已建 | 未烧录验证 | 下次上板时 `list device` 应出现 `e0` | W1 / W9 |
