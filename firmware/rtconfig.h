@@ -445,3 +445,11 @@
 #define PKG_USING_STM32F4_HAL_DRIVER_LATEST_VERSION
 
 #endif
+
+/* ---- SPI Flash (W25Q128, SPI1) — 2026-12-10 启用 ---- */
+#define RT_USING_SPI
+#define RT_USING_SFUD
+#define RT_SFUD_USING_SFDP
+#define BSP_USING_SPI
+#define BSP_USING_SPI1
+#define BSP_USING_SPI_FLASH

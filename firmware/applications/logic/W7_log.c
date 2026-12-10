@@ -14,7 +14,15 @@ static volatile rt_uint32_t log_drop =0;
 static struct rt_semaphore log_sem; 
 static volatile rt_uint8_t log_number =0;
 static struct rt_thread log_thread ;
-__align(8) static rt_uint8_t log_thread_stack [LOG_THREAD_STACK_SIZE] ;
+/* 8 字节对齐：Keil(ARMCC) 用 __align，GCC 用 __attribute__ —— 两条工具链都要能编 */
+#if defined(__CC_ARM) || defined(__ARMCC_VERSION)
+__align(8)
+#endif
+static rt_uint8_t log_thread_stack [LOG_THREAD_STACK_SIZE]
+#if !defined(__CC_ARM) && !defined(__ARMCC_VERSION)
+    __attribute__((aligned(8)))
+#endif
+    ;
 
 
 static const char* log_show_level_name(rt_uint8_t level )
