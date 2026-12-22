@@ -3784,6 +3784,16 @@
               <FileType>1</FileType>
               <FilePath>applications\logic\can_stats.c</FilePath>
             </File>
+            <File>
+              <FileName>nor_flash_log.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\applications\logic\nor_flash_log.c</FilePath>
+            </File>
+            <File>
+              <FileName>nor_flash_log.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>.\applications\logic\nor_flash_log.h</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>
